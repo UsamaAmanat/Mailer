@@ -41,7 +41,23 @@ async function createCampaign({ name, description = '', userId }) {
 async function updateSettings(campaign, patch, extra = {}) {
   const merged = deepMerge(campaignSettings(campaign), patch);
   await db('campaigns').where({ id: campaign.id }).update({ settings_json: js(merged), updated_at: now(), ...extra });
+  await retimeQueued(campaign.id);
   return merged;
+}
+
+/**
+ * Queued emails keep the send time computed when they were queued. After the
+ * schedule (or status) changes, make them due now: the dispatcher re-checks
+ * each one against the current sending window and re-schedules it if needed.
+ * Retries (attempt > 0) keep their back-off time.
+ * @returns {Promise<number>} messages re-timed
+ */
+async function retimeQueued(campaignId) {
+  const t = now();
+  return db('outbound_messages')
+    .where({ campaign_id: campaignId, status: 'queued', kind: 'campaign', attempt: 0 })
+    .andWhere('scheduled_at', '>', t)
+    .update({ scheduled_at: t, updated_at: t });
 }
 
 /** Replace the campaign's mailboxes within the ids the user may manage (others are kept). */
@@ -198,6 +214,7 @@ async function launch(campaign, { acknowledge = false } = {}) {
   const t = now();
   const status = campaign.start_at && Number(campaign.start_at) > t ? 'scheduled' : 'active';
   await db('campaigns').where({ id: campaign.id }).update({ status, launched_at: campaign.launched_at || t, updated_at: t });
+  if (status === 'active') await retimeQueued(campaign.id);
   return status;
 }
 
@@ -213,6 +230,7 @@ async function setStatus(campaign, status) {
   if (status === 'archived') patch.archived_at = now();
   if (status === 'active' && campaign.start_at && Number(campaign.start_at) > now()) patch.status = 'scheduled';
   await db('campaigns').where({ id: campaign.id }).update(patch);
+  if (patch.status === 'active') await retimeQueued(campaign.id);
   return patch.status;
 }
 
@@ -344,6 +362,6 @@ function toLocalInput(ms, tz) {
 }
 
 module.exports = {
-  createCampaign, updateSettings, setMailboxes, launchChecklist, missingVariableReport, launch, setStatus, duplicate,
+  createCampaign, updateSettings, retimeQueued, setMailboxes, launchChecklist, missingVariableReport, launch, setStatus, duplicate,
   deleteCampaign, applyLeadAction, findLeadIds, parseLocalDateTime, toLocalInput, LEAD_ACTIONS,
 };
