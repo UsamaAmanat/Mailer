@@ -12,6 +12,8 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    # Hard stop for anything that hangs (the whole run normally takes ~2 minutes).
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -24,6 +26,7 @@ jobs:
       - run: npm ci
       # A failing test stops the release; the live app keeps running.
       - run: npm test
+        timeout-minutes: 8
 
       # Production dependencies only. All are pure JavaScript, so the Linux
       # node_modules built here run unchanged on the server.
@@ -48,17 +51,19 @@ jobs:
           # Excluded paths are never uploaded and never deleted on the server:
           # runtime folders (logs, uploads, backups, data), LiteSpeed's tmp/ and
           # stderr.log, and a server-side .env if one exists.
+          # The leading "/" anchors each pattern to the app root, so source
+          # folders with the same name (src/modules/deliverability/data/) still upload.
           rsync -az --delete \
-            --exclude '.git/' \
-            --exclude '.github/' \
-            --exclude 'test/' \
-            --exclude 'tmp/' \
-            --exclude 'stderr.log' \
-            --exclude 'logs/' \
-            --exclude 'uploads/' \
-            --exclude 'backups/' \
-            --exclude 'data/' \
-            --exclude '.env' \
+            --exclude '/.git/' \
+            --exclude '/.github/' \
+            --exclude '/test/' \
+            --exclude '/tmp/' \
+            --exclude '/stderr.log' \
+            --exclude '/logs/' \
+            --exclude '/uploads/' \
+            --exclude '/backups/' \
+            --exclude '/data/' \
+            --exclude '/.env' \
             -e "$SSH_OPTS" \
             ./ \
             "$SSH_USER@$SSH_HOST:/home/$SSH_USER/apps/mailer/"

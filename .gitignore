@@ -1,9 +1,12 @@
+# Leading "/" anchors a pattern to the project root, so source folders that
+# happen to share a name (e.g. src/modules/deliverability/data/) are kept.
 node_modules/
-.env
-data/
-logs/
-uploads/
-backups/
+/.env
+/data/
+/logs/
+/uploads/
+/backups/
+/tmp/
 *.sqlite3
 *.sqlite3-*
 coverage/
