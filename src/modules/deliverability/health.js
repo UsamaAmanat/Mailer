@@ -9,7 +9,7 @@ const { db, now, j, js, insertId } = require('../../db');
 const log = require('../../lib/logger')('worker:health');
 const { notify } = require('../../services/notify');
 const { audit } = require('../../services/audit');
-const { getResolver, txtRecords, aRecords, mxRecords, isNotFound } = require('./dns');
+const { getResolver, createResolver, txtRecords, aRecords, mxRecords, isNotFound } = require('./dns');
 const { discoverSendingIp, domainMailboxIds } = require('./domains');
 
 const DAY = 86400000;
@@ -233,22 +233,43 @@ async function checkMx(domain, resolver) {
   }
 }
 
-async function checkPtr(ip, resolver) {
-  if (!ip) return { status: 'warn', message: 'Sending IP unknown, so reverse DNS could not be checked.' };
+/** One PTR + forward-confirmation attempt with a given resolver. */
+async function ptrWith(ip, resolver) {
   let names = [];
   try {
     names = await resolver.reverse(ip);
   } catch (err) {
-    if (!isNotFound(err)) return { status: 'error', message: 'Reverse DNS lookup failed.' };
+    if (!isNotFound(err)) return { error: true, names: [] };
   }
-  if (!names.length) return { status: 'fail', message: `No PTR (reverse DNS) record for ${ip}. Ask your hosting provider to set one matching the mail server hostname.` };
+  // Fully qualified names first: a bare "server13" usually comes from the
+  // server's own hosts file, not from public DNS.
+  names = [...names].sort((a, b) => Number(b.includes('.')) - Number(a.includes('.')));
   for (const n of names) {
     try {
       const a = await aRecords(resolver, n);
-      if (a.includes(ip)) return { status: 'pass', message: `${ip} → ${n} (forward-confirmed).`, hostname: n };
+      if (a.includes(ip)) return { confirmed: n, names };
     } catch { /* ignore */ }
   }
-  return { status: 'warn', message: `${ip} → ${names[0]}, but that hostname does not resolve back to ${ip}.`, hostname: names[0] };
+  return { names };
+}
+
+/**
+ * Reverse DNS check (FR-HC-1). Receiving mail servers use public DNS, while a
+ * shared host's local resolver often answers PTR queries with a short internal
+ * name. When the local answer is not forward-confirmed, the check is repeated
+ * against public resolvers (`publicResolver`) before reporting a problem.
+ */
+async function checkPtr(ip, resolver, publicResolver = null) {
+  if (!ip) return { status: 'warn', message: 'Sending IP unknown, so reverse DNS could not be checked.' };
+  let r = await ptrWith(ip, resolver);
+  if (!r.confirmed && publicResolver) {
+    const pub = await ptrWith(ip, publicResolver);
+    if (pub.confirmed || pub.names.length) r = pub;
+  }
+  if (r.confirmed) return { status: 'pass', message: `${ip} → ${r.confirmed} (forward-confirmed).`, hostname: r.confirmed };
+  if (r.error && !r.names.length) return { status: 'error', message: 'Reverse DNS lookup failed.' };
+  if (!r.names.length) return { status: 'fail', message: `No PTR (reverse DNS) record for ${ip}. Ask your hosting provider to set one matching the mail server hostname.` };
+  return { status: 'warn', message: `${ip} → ${r.names[0]}, but that hostname does not resolve back to ${ip}.`, hostname: r.names[0] };
 }
 
 async function checkTracking(domain, resolver) {
@@ -275,14 +296,19 @@ function statusPoints(status, max) {
  * Run all DNS checks for a domain row.
  * @returns {Promise<{checked_at:number, ip:string|null, ip_source:string, checks:object, score:number}>}
  */
-async function checkDomain(domain, { resolver = getResolver() } = {}) {
+async function checkDomain(domain, { resolver, publicResolver } = {}) {
+  // Public resolvers are only used for real runs; tests inject their own resolver.
+  if (!resolver) {
+    resolver = getResolver();
+    if (publicResolver === undefined) publicResolver = createResolver({ servers: ['1.1.1.1', '8.8.8.8'] });
+  }
   const { ip, source } = await discoverSendingIp(domain, { resolver });
   const [spf, dkim, dmarc, mx, ptr, tracking] = await Promise.all([
     checkSpf(domain.name, ip, resolver).catch((e) => ({ status: 'error', message: e.message })),
     checkDkim(domain.name, domain.dkim_selector || 'x', resolver).catch((e) => ({ status: 'error', message: e.message })),
     checkDmarc(domain.name, resolver).catch((e) => ({ status: 'error', message: e.message })),
     checkMx(domain.name, resolver).catch((e) => ({ status: 'error', message: e.message })),
-    checkPtr(ip, resolver).catch((e) => ({ status: 'error', message: e.message })),
+    checkPtr(ip, resolver, publicResolver || null).catch((e) => ({ status: 'error', message: e.message })),
     checkTracking(domain, resolver).catch((e) => ({ status: 'error', message: e.message })),
   ]);
   const checks = { spf, dkim, dmarc, mx, ptr, tracking };
