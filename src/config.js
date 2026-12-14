@@ -38,8 +38,10 @@ function int(name, def) {
   return Number.isFinite(n) ? n : def;
 }
 
+/** Resolve a folder setting: "~/x" -> home dir, relative -> app root, absolute as-is. */
 function resolveDir(p, def) {
-  const v = p || def;
+  let v = String(p || def).trim();
+  if (v === '~' || v.startsWith('~/')) v = path.join(os.homedir(), v.slice(1));
   return path.isAbsolute(v) ? v : path.join(ROOT, v);
 }
 
