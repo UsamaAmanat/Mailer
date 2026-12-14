@@ -1,197 +1,237 @@
 # Deployment
 
-Mailer is hosted on DirectAdmin as a Node.js app. GitHub Actions tests it and uploads it over SSH. LiteSpeed runs the uploaded `server.js`. Cron runs the background workers that send email and read replies.
+Mailer runs at **https://app.techviq.com** on the DirectAdmin account **`techviqc`**. Every push to `main` on GitHub (`UsamaAmanat/Mailer`) is tested and deployed automatically. LiteSpeed runs the web app, and cron jobs run the background workers that send email and read replies.
 
-The app stays online without GitHub. A failed deploy, including a failed test, leaves the previous version running.
+This file records the exact setup that works, in the order it was done, plus every problem hit along the way and its fix. To learn how to *use* the app, read [aboutmailer.md](aboutmailer.md).
+
+---
 
 ## How a release works
 
-A push to `main` runs `.github/workflows/deploy.yml`:
+A push to `main` runs [.github/workflows/deploy.yml](.github/workflows/deploy.yml):
 
-1. GitHub checks out the repo with Node.js 22 and runs `npm ci` and `npm test`. A failing test stops the release.
-2. `npm ci --omit=dev` keeps only production dependencies. There is no build step. Every dependency is plain JavaScript, so the `node_modules` installed on GitHub runs unchanged on the server.
-3. `rsync --delete` uploads the project to `/home/USER/apps/mailer/`. These paths are never uploaded and never deleted on the server: `tmp/`, `stderr.log`, `logs/`, `uploads/`, `backups/`, `data/`, `.env`.
-4. `.github/scripts/restart-node.sh` stops the running web process and requests `/healthz`. LiteSpeed starts a fresh process from the new files, and database migrations run as it starts.
+1. GitHub installs dependencies with Node.js 22 and runs `npm test`. If any test fails, nothing is uploaded and the live app keeps running. The test step stops after 8 minutes and the whole job after 15, so a hang can't block deploys.
+2. `npm ci --omit=dev` keeps only production dependencies. There is no build step.
+3. `rsync --delete` uploads the project to `/home/techviqc/apps/mailer/`. The upload never sends and never deletes: `/tmp/`, `/stderr.log`, `/logs/`, `/uploads/`, `/backups/`, `/data/`, `/.env`. The patterns start with `/` so they only match at the top level; a source folder such as `src/modules/deliverability/data/` must still upload.
+4. [.github/scripts/restart-node.sh](.github/scripts/restart-node.sh) stops the running web process (only the `lsnode:` process for this app, never a cron worker) and requests `/healthz`. LiteSpeed starts a fresh process, and database migrations run on startup.
 
-The restart script only stops the web process. A cron worker that is sending mail is left to finish its run, and the next cron tick uses the new code.
+A deploy takes about 2–3 minutes. Your data and `~/.mailer.env` are never touched.
 
-## One-time setup
+---
 
-### 1. Database
+## Where everything lives
 
-In DirectAdmin open **MySQL Management** and create a database and a user. The panel prefixes both with the account name, for example `USER_mailer`.
+| What | Where | Notes |
+|---|---|---|
+| App code | `/home/techviqc/apps/mailer/` | Replaced on every deploy. Never edit files here by hand. |
+| Settings and secrets | `/home/techviqc/.mailer.env` | The only config file. Read by the web app **and** the cron workers. `chmod 600`. |
+| Logs, uploads, backups | `/home/techviqc/mailer-data/{logs,uploads,backups}` | Outside the app folder, so deploys never remove them. |
+| Web docroot | `/home/techviqc/domains/app.techviq.com/public_html/` | Holds only the Passenger `.htaccess` (and the renamed placeholder). |
+| Node environment | `/home/techviqc/nodevenv/apps/mailer/22/` | Created by **Setup Node.js App**. |
+| Node binary used by cron | `/opt/alt/alt-nodejs22/root/usr/bin/node` | As shown under **Settings → System status** in the app. |
+| Database | MySQL `techviqc_mailer` (user `techviqc_mailer`) | Tables are created and updated automatically on startup. |
+| Web process errors | `/home/techviqc/apps/mailer/stderr.log` | Read this first when the site shows 503. |
 
-MySQL rather than SQLite, because DirectAdmin backs it up, phpMyAdmin can inspect it, and a SQLite file inside the app folder would be deleted by the deploy. Tables are created by migrations when the app starts, so there is no manual step.
+---
 
-### 2. Secrets file
+## First-time setup (the steps that worked)
 
-Settings go in **`/home/USER/.mailer.env`**, not on the Node.js app screen. Two reasons:
-
-- The cron workers are separate processes. They never receive the variables typed into **Setup Node.js App**, but they do read this file.
-- The file is outside `apps/mailer/`, so `rsync --delete` never removes it.
-
-The web app reads the same file, so there is one place to change a value. Variables set on the Node.js app screen still work and take priority over the file.
-
-Over SSH:
-
+### 1. GitHub repository
+On the PC, in the project folder:
 ```bash
-nano ~/.mailer.env
-chmod 600 ~/.mailer.env
+git init -b main
+git add .
+git commit -m "Initial commit"
+git remote add origin https://github.com/UsamaAmanat/Mailer.git
+git push -u origin main
 ```
 
-Minimum contents (the full list is in [.env.example](.env.example)):
+### 2. Deploy key and GitHub secrets
+SSH is only used by GitHub. You never need to SSH from your PC; the **DirectAdmin Terminal** in the browser is enough. In that Terminal:
+```bash
+whoami                                           # -> SSH_USER
+hostname -f                                      # -> SSH_HOST
+grep -i '^Port' /etc/ssh/sshd_config 2>/dev/null || ss -tln   # -> SSH_PORT (ask the host if unclear)
+mkdir -p ~/.ssh && chmod 700 ~/.ssh
+ssh-keygen -t ed25519 -f ~/.ssh/mailer_deploy -N "" -C "github-mailer-deploy"
+cat ~/.ssh/mailer_deploy.pub >> ~/.ssh/authorized_keys
+chmod 600 ~/.ssh/authorized_keys
+cat ~/.ssh/mailer_deploy                         # copy ALL of it -> SSH_PRIVATE_KEY
+```
+On GitHub, go to the repo → **Settings → Secrets and variables → Actions → Secrets** and add `SSH_HOST`, `SSH_USER`, `SSH_PORT` and `SSH_PRIVATE_KEY`. Then delete the private copy from the server:
+```bash
+rm ~/.ssh/mailer_deploy
+```
+To revoke deploy access later, delete the line ending in `github-mailer-deploy` from `~/.ssh/authorized_keys`.
 
+### 3. MySQL database
+DirectAdmin → **MySQL Management** → create database `mailer` with user `mailer`. DirectAdmin prefixes both, so the real names are `techviqc_mailer`. Keep the password.
+
+### 4. Subdomain and SSL
+- DirectAdmin → **Subdomain Management** → add `app`.
+- DirectAdmin → **SSL Certificates** → Let's Encrypt for `app.techviq.com`.
+
+On this server, DirectAdmin created the subdomain as its own domain folder: `~/domains/app.techviq.com/public_html/`, **not** `~/domains/techviq.com/public_html/app/`.
+
+### 5. Settings file
+In the DirectAdmin Terminal:
+```bash
+mkdir -p ~/mailer-data/logs ~/mailer-data/uploads ~/mailer-data/backups
+for i in 1 2 3 4; do openssl rand -base64 32; done      # four secrets
+nano ~/.mailer.env
+```
+Contents. Use the real account name in the paths, or `~/`; never the placeholder `USER`:
 ```ini
 NODE_ENV=production
-APP_URL=https://app.yourdomain.com
+APP_URL=https://app.techviq.com
 
 DB_CLIENT=mysql2
 DB_HOST=localhost
 DB_PORT=3306
-DB_NAME=USER_mailer
-DB_USER=USER_mailer
-DB_PASSWORD=...
+DB_NAME=techviqc_mailer
+DB_USER=techviqc_mailer
+DB_PASSWORD=<database password>
 
-APP_ENC_KEY=...
-SESSION_SECRET=...
-TRACKING_SECRET=...
-CRON_SECRET=...
+APP_ENC_KEY=<secret 1>
+SESSION_SECRET=<secret 2>
+TRACKING_SECRET=<secret 3>
+CRON_SECRET=<secret 4>
 
-GLOBAL_HOURLY_CAP=200
-GLOBAL_DAILY_CAP=1500
+GLOBAL_HOURLY_CAP=100
+GLOBAL_DAILY_CAP=500
 
-LOG_DIR=/home/USER/mailer-data/logs
-UPLOAD_DIR=/home/USER/mailer-data/uploads
-BACKUP_DIR=/home/USER/mailer-data/backups
+LOG_DIR=/home/techviqc/mailer-data/logs
+UPLOAD_DIR=/home/techviqc/mailer-data/uploads
+BACKUP_DIR=/home/techviqc/mailer-data/backups
 ```
-
-Generate each of the four secrets with:
-
+Save in nano with **Ctrl+O**, **Enter**, then exit with **Ctrl+X**. Then run:
 ```bash
-openssl rand -base64 32
+chmod 600 ~/.mailer.env
 ```
+**Keep `APP_ENC_KEY` in a password manager.** It encrypts the stored mailbox passwords; if it's lost, every mailbox password has to be re-entered.
 
-**Back up `APP_ENC_KEY` in a password manager.** It encrypts the stored mailbox passwords. If it is lost, every mailbox password has to be entered again.
+Set the two caps to the host's real outbound limits once they confirm them.
 
-Set the two caps to your host's outbound email limits. Ask the host for these numbers, and check their terms allow cold outreach.
-
-### 3. Subdomain and SSL
-
-Create the subdomain `app.yourdomain.com` in **Subdomain Management**, then issue a Let's Encrypt certificate for it in **SSL Certificates**.
-
-### 4. Node.js app
-
-Log in as the user that owns the domain, then open **Setup Node.js App**.
+### 6. Setup Node.js App
+DirectAdmin → **Setup Node.js App** → **Create Application**:
 
 | Setting | Value |
-| --- | --- |
+|---|---|
 | Node.js version | 22 |
 | Application mode | Production |
 | Application root | `apps/mailer` |
-| Application URL | `app.yourdomain.com` at `/` |
+| Application URL | choose **`app.techviq.com`** from the dropdown, path empty |
 | Startup file | `server.js` |
 | State | Started |
 
-No environment variables are needed on this screen. They come from `~/.mailer.env`.
+- Leave environment variables empty; everything comes from `~/.mailer.env`.
+- **Never click Run NPM Install or Run JS Script.** The deploy uploads `node_modules` itself.
 
-The panel writes a Passenger block into the subdomain's `.htaccess`. Leave that block in place, and keep only one copy of it. The app files stay outside `public_html`.
+The panel writes this block into `~/domains/app.techviq.com/public_html/.htaccess`. It must stay there, once:
+```
+PassengerAppRoot "/home/techviqc/apps/mailer"
+PassengerNodejs "/home/techviqc/nodevenv/apps/mailer/22/bin/node"
+PassengerStartupFile server.js
+```
 
-Do not click **Run JS Script** or **Run NPM Install**. The deploy uploads `node_modules` itself, and **Run JS Script** runs `npm start` in a different folder from the one GitHub updates.
-
-### 5. GitHub
-
-Push this project to a GitHub repository. Under **Settings → Secrets and variables → Actions**, add the same four secrets your other site uses:
-
-| Secret | Value |
-| --- | --- |
-| `SSH_HOST` | Server hostname or IP |
-| `SSH_USER` | The DirectAdmin account name |
-| `SSH_PORT` | The SSH port from the host. It is not 22, and it is not the DirectAdmin panel port. |
-| `SSH_PRIVATE_KEY` | Private deploy key installed in `~/.ssh/authorized_keys` for that account |
-
-If Mailer lives on the same DirectAdmin account as another site, the same deploy key works.
-
-Push to `main`, or run the workflow by hand from the **Actions** tab. When it is green, open `https://app.yourdomain.com`. The first visit shows the setup wizard, which creates the owner account.
-
-### 6. Cron jobs
-
-Find the app's Node binary. The **Setup Node.js App** screen shows a `source …/bin/activate` command; the binary sits next to it:
-
+### 7. Remove the DirectAdmin placeholder page
+LiteSpeed serves real files before the app, so the default `index.html` hides the app:
 ```bash
-ls /home/USER/nodevenv/apps/mailer/22/bin/node
+mv ~/domains/app.techviq.com/public_html/index.html ~/domains/app.techviq.com/public_html/index.html.placeholder
 ```
 
-In DirectAdmin open **Cron Jobs** and add these. **Settings → System status** inside the app prints the same lines with your real paths.
+### 8. First deploy
+GitHub → **Actions → Deploy → Run workflow**, or push to `main`. Wait for the green tick.
 
-```cron
-* * * * *    /home/USER/nodevenv/apps/mailer/22/bin/node /home/USER/apps/mailer/bin/worker.js send     >> /home/USER/mailer-data/logs/cron.log 2>&1
-*/2 * * * *  /home/USER/nodevenv/apps/mailer/22/bin/node /home/USER/apps/mailer/bin/worker.js inbox    >> /home/USER/mailer-data/logs/cron.log 2>&1
-*/15 * * * * /home/USER/nodevenv/apps/mailer/22/bin/node /home/USER/apps/mailer/bin/worker.js maintain >> /home/USER/mailer-data/logs/cron.log 2>&1
-10 3 * * *   /home/USER/nodevenv/apps/mailer/22/bin/node /home/USER/apps/mailer/bin/worker.js health   >> /home/USER/mailer-data/logs/cron.log 2>&1
-40 3 * * *   /bin/sh /home/USER/apps/mailer/bin/backup.sh >> /home/USER/mailer-data/logs/cron.log 2>&1
-```
+### 9. Create the owner account
+Open https://app.techviq.com, fill in the setup wizard, then turn on two-factor login under **Account & security**.
 
-| Worker | Every | Does |
-| --- | --- | --- |
-| `send` | minute | Background jobs (imports, checks), moves leads through sequences, sends due emails |
-| `inbox` | 2 minutes | Reads every mailbox over IMAP: replies, bounces, out-of-office |
-| `maintain` | 15 minutes | Out-of-office resumes, A/B winners, warm-up, report rollups |
-| `health` | daily | DNS and blacklist checks, mailbox guards, data retention |
-| `backup.sh` | daily | `mysqldump` to `BACKUP_DIR`, keeps 14 |
+### 10. Cron jobs
+DirectAdmin → **Advanced Features → Cron Jobs**: five jobs. Put the first five values in the time boxes (Minute, Hour, Day of Month, Month, Day of Week) and the rest in **Command**, on one line:
 
-Each run stops itself within its time budget, and a lock stops two runs of the same worker overlapping.
+| Minute | Hour | DoM | Month | DoW | Command |
+|---|---|---|---|---|---|
+| `*` | `*` | `*` | `*` | `*` | `/opt/alt/alt-nodejs22/root/usr/bin/node /home/techviqc/apps/mailer/bin/worker.js send >> /home/techviqc/mailer-data/logs/cron.log 2>&1` |
+| `*/2` | `*` | `*` | `*` | `*` | `/opt/alt/alt-nodejs22/root/usr/bin/node /home/techviqc/apps/mailer/bin/worker.js inbox >> /home/techviqc/mailer-data/logs/cron.log 2>&1` |
+| `*/15` | `*` | `*` | `*` | `*` | `/opt/alt/alt-nodejs22/root/usr/bin/node /home/techviqc/apps/mailer/bin/worker.js maintain >> /home/techviqc/mailer-data/logs/cron.log 2>&1` |
+| `10` | `3` | `*` | `*` | `*` | `/opt/alt/alt-nodejs22/root/usr/bin/node /home/techviqc/apps/mailer/bin/worker.js health >> /home/techviqc/mailer-data/logs/cron.log 2>&1` |
+| `40` | `3` | `*` | `*` | `*` | `/bin/sh /home/techviqc/apps/mailer/bin/backup.sh >> /home/techviqc/mailer-data/logs/cron.log 2>&1` |
 
-If the host only allows a cron every 5 minutes, use `*/5` for `send` and add `SEND_TICK_BUDGET_S=280` to `~/.mailer.env`.
+| Worker | Runs | Does |
+|---|---|---|
+| `send` | every minute | background jobs (imports, checks), moves leads through sequences, sends due emails |
+| `inbox` | every 2 min | reads every mailbox over IMAP: replies, bounces, out-of-office |
+| `maintain` | every 15 min | out-of-office resumes, A/B winners, warm-up, report rollups |
+| `health` | 03:10 daily | DNS and blacklist checks, mailbox guards, data retention |
+| `backup.sh` | 03:40 daily | `mysqldump` to `~/mailer-data/backups`, keeps the newest 14 |
 
-Background work runs from cron, not from timers inside the web app, because LiteSpeed stops the web process when the site is idle.
+After 3 minutes, **Settings → System status** in the app should show `send` and `inbox` as **OK**.
 
-### 7. Sending domains and mailboxes
+### 11. Sending domain and mailbox
+The sending domain is **`outreach.techviq.com`**, a separate subdomain so outreach can't damage `techviq.com` mail. A fully separate domain protects it even more.
+1. DirectAdmin → **E-Mail Manager → DKIM Keys** → enable for the sending domain.
+2. DirectAdmin → **DNS Management**: an SPF TXT record (`v=spf1 a mx ip4:<server IP> ~all`) and a DMARC TXT record named `_dmarc` with value `v=DMARC1; p=none; rua=mailto:<your email>`.
+3. DirectAdmin → **E-Mail Accounts**: create the sending mailbox.
+4. In the app: **Mailboxes → Add mailbox → DirectAdmin preset**, then **Test connection** (SMTP and IMAP must both be green).
+5. In the app: **Health & Warm-up → Run checks now**. SPF, DKIM, DMARC, MX and Reverse DNS should all pass.
+6. Run a test campaign to your own addresses before any real leads. The steps are in [aboutmailer.md](aboutmailer.md#playbook-test-a-new-mailbox-end-to-end).
 
-For each domain you send from:
+---
 
-1. **DKIM:** DirectAdmin → E-Mail Manager → DKIM → enable. DirectAdmin's selector is `x`, which is Mailer's default.
-2. **SPF** must include the server's IP. **DMARC:** start with `v=DMARC1; p=none; rua=mailto:dmarc@yourdomain.com`.
-3. In Mailer, add the mailbox with **Mailboxes → Add mailbox → DirectAdmin**. It needs only the address and password. Click **Test connection**.
-4. New mailboxes start as **warming** and are not used by campaigns for 14 days. Turn on warm-up and let the daily limit ramp up first. An admin can activate a mailbox early from its page.
-
-Use separate outreach domains rather than your main business domain, so a deliverability problem can't affect your normal mail.
-
-## Runtime folders
-
-| Folder | Holds | Set by |
-| --- | --- | --- |
-| Logs | `app.log`, `worker.log`, `cron.log` | `LOG_DIR` |
-| Uploads | CSV/XLSX files while an import runs, rejected-row reports for 7 days | `UPLOAD_DIR` |
-| Backups | Nightly database dumps | `BACKUP_DIR` |
-
-Keep them outside `apps/mailer/`, as in the example file. If they are left at their defaults inside the app folder, the deploy still skips them, but they are easier to lose when the folder is replaced by hand.
-
-## When something looks wrong
-
-**The push did not show up on the site.** Open the **Actions** tab. A red run with a failed **npm test** step means nothing was uploaded. A green deploy with old pages means the old process is still in memory. On the server:
-
+## Deploying a change
+On the PC:
 ```bash
-ps -u USER -o pid=,etime=,args= | grep lsnode | grep apps/mailer | grep -v grep
-kill PID
+git add .
+git commit -m "Describe the change"
+git push
 ```
+Then watch GitHub → **Actions**. Green means it's live.
 
-Then reload `https://app.yourdomain.com`.
+---
 
-**The domain returns 403.** In **Setup Node.js App**, set the app to **Started**. The application root must be `apps/mailer` and the startup file must be `server.js`.
+## Server cheat sheet (DirectAdmin Terminal)
 
-**The site returns 503 or will not start.** Read `/home/USER/apps/mailer/stderr.log`. `Missing required secrets in production` means `~/.mailer.env` is missing or does not set all four secrets. A database error means a `DB_*` value is wrong or the user has no rights on the database.
+| Task | Command |
+|---|---|
+| Health snapshot (read-only) | `cd ~/apps/mailer && /opt/alt/alt-nodejs22/root/usr/bin/node bin/diagnose.js` (add a campaign id, e.g. `… diagnose.js 3`) |
+| Why won't the site start? | `tail -40 ~/apps/mailer/stderr.log` |
+| Start the app by hand to see errors | `cd ~/apps/mailer && PORT=3999 timeout 15 /opt/alt/alt-nodejs22/root/usr/bin/node server.js; echo "exit $?"` (`exit 124` after "listening" = healthy) |
+| Restart the web app | `pkill -u techviqc -f 'lsnode:/home/techviqc/apps/mailer'`, or **Setup Node.js App → Restart** |
+| Cron output | `tail -30 ~/mailer-data/logs/cron.log` |
+| App logs | `tail -50 ~/mailer-data/logs/app.log` and `~/mailer-data/logs/worker.log` |
+| Run a worker now | `cd ~/apps/mailer && /opt/alt/alt-nodejs22/root/usr/bin/node bin/worker.js send` (or `inbox`, `maintain`, `health`) |
+| Back up now | `/bin/sh ~/apps/mailer/bin/backup.sh && ls -lh ~/mailer-data/backups/` |
+| Show settings without secrets | `grep -vE 'SECRET|KEY|PASSWORD' ~/.mailer.env` |
 
-**SSH from GitHub is refused.** The host firewall or the SSH port changed. Update the `SSH_PORT` secret. The DirectAdmin login port is not the SSH port.
+---
 
-**Emails are not going out.** Open **Settings → System status**:
+## Problems we hit and how they were fixed
 
-- A worker marked as not run recently means its cron line is wrong. Run the same command by hand over SSH to see the error.
-- **Pause all sending** may be switched on under **Settings → Sending**.
-- The mailbox may still be **warming**, **paused** or in **error**. Its page shows why.
-- The global hourly or daily cap may be reached.
+| Symptom | Cause | Fix |
+|---|---|---|
+| Deploy stuck on **npm test** for 47 minutes; log shows `Cannot find module './data/warmup-templates'` | `.gitignore` had `data/`, which also ignored `src/modules/deliverability/data/`. A failing test then left a DB pool open and the run never exited. | Fixed in the repo: ignore patterns are anchored (`/data/`), tests use `--test-force-exit`, and the workflow has timeouts. |
+| Browser shows **"This is a placeholder for the subdomain app.techviq.com"** | DirectAdmin's default `index.html` is served before the Node app. | Rename it (setup step 7). |
+| Deploy log ends with `curl: (22) … 503` / "Warm-up request failed" | The app couldn't start (see the next row), or the Node.js app wasn't created yet. | Harmless for the deploy itself. Read `stderr.log`. |
+| Site 503; `stderr.log` shows `EACCES: permission denied, mkdir '/home/USER/mailer-data/uploads'` | `~/.mailer.env` still contained the placeholder `USER`. | `sed -i 's#/home/USER/#/home/techviqc/#g' ~/.mailer.env`, then `mkdir -p ~/mailer-data/{logs,uploads,backups}`. Paths may also be written as `~/mailer-data/...`. |
+| Campaign launched but emails sat **queued for hours** | Queued emails kept the send time calculated under an older schedule. | Fixed in the app: saving the schedule or settings, launching or resuming now re-times queued emails. |
+| **Health & Warm-up** said reverse DNS `server13` "does not resolve back" | The server's own resolver answers with a short internal name. | Fixed in the app: the check falls back to public DNS, which returns the correct full hostname. Nothing to change at the host. |
+| A lead added to (or restarted in) a **completed** campaign stayed **Pending** | The engine only processes active campaigns. | Fixed in the app: adding, restarting or resuming leads reopens a completed campaign automatically. |
+| GitHub warning "Node.js 20 is deprecated" | Older versions of the GitHub actions. | Workflow now uses `actions/checkout@v5` and `actions/setup-node@v5`. |
 
-**Replies are not showing in the Inbox.** The mailbox page shows the last IMAP sync time and the last IMAP error. Campaign follow-ups from a mailbox whose sync is more than 2 hours old are held on purpose, so nobody gets a follow-up after they replied.
+### Other things that can go wrong
 
-**A message is marked "needs review".** A worker stopped in the middle of a send, so it is unknown whether the email went out. It is never resent automatically. Check the mailbox's Sent folder, then click **Mark sent** or **Retry** under **Settings → System status**.
+| Symptom | Check |
+|---|---|
+| Domain returns **403** | **Setup Node.js App**: the app must be **Started**, with root `apps/mailer` and startup file `server.js`. |
+| `stderr.log`: `Missing required secrets in production` | `~/.mailer.env` is missing one of the four secrets: `grep -cE '^(APP_ENC_KEY\|SESSION_SECRET\|TRACKING_SECRET\|CRON_SECRET)=.+' ~/.mailer.env` must print `4`. |
+| `stderr.log`: `Access denied for user` / `ER_BAD_DB_ERROR` | `DB_*` values must match MySQL Management exactly, including the `techviqc_` prefix. |
+| Deploy fails at **Upload and restart** with `Connection timed out` | Wrong `SSH_HOST` or `SSH_PORT` secret. |
+| Deploy fails with `Permission denied (publickey)` | `SSH_PRIVATE_KEY` was copied incompletely (it needs the BEGIN/END lines), or the `.pub` key isn't in `~/.ssh/authorized_keys`. |
+| New code doesn't show after a green deploy | The old process is still running: `ps -u techviqc -o pid=,args= \| grep lsnode \| grep apps/mailer`, then `kill <pid>`. |
+| Workers not running (System status shows stale runs) | Each cron command must be on one line with the exact Node path. Run the command by hand to see the error. |
+| Emails not sending | Run `bin/diagnose.js`. Look at mailbox status (must be **active**, not warming), **Settings → Sending** (pause switch, caps), and lead `stop` reasons. |
+| Replies not showing in the Inbox | Mailbox page → last IMAP sync / IMAP error. Follow-ups are held on purpose while a mailbox hasn't synced for 2 hours. |
+| A message shows **needs review** | A worker stopped mid-send. Check the mailbox's Sent folder, then **Settings → System status → Mark sent / Retry**. |
+| Backups missing | Run `backup.sh` by hand and read the error; it reads the DB settings from `~/.mailer.env`. |
 
-**Backups are missing.** Run `/bin/sh /home/USER/apps/mailer/bin/backup.sh` by hand and read the error. It reads the database settings from `~/.mailer.env`.
+Warnings in the GitHub log that are harmless: `npm warn deprecated …` (dependencies of the spreadsheet reader), `8 vulnerabilities` from `npm audit` (same source, not exploitable here), and the SSH "post-quantum key exchange" notice (about the host's SSH server).

@@ -10,14 +10,44 @@ const { suppressedSet } = require('./suppression');
 const { campaignSettings } = require('./campaignSettings');
 
 /**
- * @returns {Promise<{added:number, existing:number, suppressed:number, otherCampaign:number, inactive:number}>}
+ * A completed campaign only stays completed while it has nothing left to do.
+ * When leads are added, restarted or resumed it becomes active again, so the
+ * engine (which only processes active campaigns) picks them up.
+ * Paused, draft, scheduled and archived campaigns are left as they are: the
+ * user controls those explicitly.
+ * @returns {Promise<boolean>} true when the campaign was reopened
+ */
+async function reopenIfCompleted(campaignId) {
+  const n = await db('campaigns').where({ id: campaignId, status: 'completed' })
+    .update({ status: 'active', completed_at: null, updated_at: now() });
+  return n > 0;
+}
+
+/**
+ * Human-readable note on when newly added/restarted leads will be emailed,
+ * based on the campaign status. Empty string when they start right away.
+ */
+function startNote({ status, reopened = false } = {}) {
+  if (reopened) return 'The campaign was completed, so it has been reopened to email them.';
+  switch (status) {
+    case 'draft': return 'The campaign is a draft: they start when you launch it.';
+    case 'paused': return 'The campaign is paused: they start when you resume it.';
+    case 'scheduled': return 'They start when the campaign start time is reached.';
+    case 'archived': return 'The campaign is archived: restore and launch it to email them.';
+    default: return '';
+  }
+}
+
+/**
+ * @returns {Promise<{added:number, existing:number, suppressed:number, otherCampaign:number, inactive:number, reopened:boolean, campaignStatus:string, note:string}>}
  */
 async function enrollLeads(campaignId, leadIds, { userId = null, skipActiveElsewhere } = {}) {
-  const result = { added: 0, existing: 0, suppressed: 0, otherCampaign: 0, inactive: 0 };
+  const result = { added: 0, existing: 0, suppressed: 0, otherCampaign: 0, inactive: 0, reopened: false, campaignStatus: null, note: '' };
   const ids = [...new Set((leadIds || []).map(Number).filter(Boolean))];
-  if (!ids.length) return result;
   const campaign = await db('campaigns').where({ id: campaignId }).first();
   if (!campaign) throw new Error('Campaign not found');
+  result.campaignStatus = campaign.status;
+  if (!ids.length) return result;
   const settings = campaignSettings(campaign);
   const skipOther = skipActiveElsewhere ?? settings.skip_if_in_other_campaign;
 
@@ -49,7 +79,12 @@ async function enrollLeads(campaignId, leadIds, { userId = null, skipActiveElsew
       result.added += rows.length;
     }
   }
+  if (result.added) {
+    result.reopened = await reopenIfCompleted(campaignId);
+    if (result.reopened) result.campaignStatus = 'active';
+  }
+  result.note = result.added ? startNote({ status: result.campaignStatus, reopened: result.reopened }) : '';
   return result;
 }
 
-module.exports = { enrollLeads };
+module.exports = { enrollLeads, reopenIfCompleted, startNote };

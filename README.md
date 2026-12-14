@@ -18,7 +18,11 @@ It covers:
 - **Reports:** per campaign, step/variant, mailbox and team member, with CSV export.
 - **Team:** roles (admin/member/viewer), 2FA, audit log, webhooks and data retention.
 
-The full requirements are in [SRS.md](SRS.md).
+The project has three guides:
+
+- [aboutmailer.md](aboutmailer.md): what Mailer does and where every option is. Read this before operating the app, whether you're a person or an AI agent.
+- [deployment.md](deployment.md): how it's deployed (GitHub Actions → DirectAdmin), server commands and troubleshooting.
+- [SRS.md](SRS.md): the original requirements.
 
 ---
 
@@ -46,7 +50,7 @@ npm test
 
 ## 2. Deploy on DirectAdmin
 
-Production runs on DirectAdmin: GitHub Actions tests the code and uploads it over SSH, LiteSpeed runs `server.js`, and cron runs the workers. The full guide is in [DEPLOYMENT.md](DEPLOYMENT.md). In short:
+Production runs on DirectAdmin: GitHub Actions tests the code and uploads it over SSH, LiteSpeed runs `server.js`, and cron runs the workers. The full guide is in [deployment.md](deployment.md). In short:
 
 1. Create a MySQL database, and put all settings in **`~/.mailer.env`** on the server. The cron workers can't see variables set in the Node.js app panel, and `rsync --delete` would remove a `.env` inside the app folder.
 2. **Setup Node.js App:** root `apps/mailer`, startup file `server.js`, Node 22.
@@ -82,6 +86,7 @@ bin/worker.js          cron entry: send | inbox | maintain | health | loop
 bin/migrate.js         migrations
 bin/backup.sh          nightly mysqldump with 14-day retention
 bin/seed-demo.js       demo data for local development
+bin/diagnose.js        read-only health snapshot (campaigns, mailboxes, leads, workers)
 migrations/            Knex migrations
 src/config.js          configuration (.env)
 src/db.js              Knex + helpers

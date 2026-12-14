@@ -161,7 +161,7 @@ router.post('/:id/run', async (req, res) => {
   if (req.body.target === 'campaign') {
     const c = await db('campaigns').where({ id: Number(req.body.campaign_id) || 0 }).first();
     if (!c || !canEditCampaign(req.user, c)) errors.push('Choose a campaign to add the leads to.');
-    else if (['archived', 'completed'].includes(c.status)) errors.push('That campaign is archived or completed.');
+    else if (c.status === 'archived') errors.push('That campaign is archived. Restore it first.');
     else campaignId = c.id;
   }
   if (errors.length) {

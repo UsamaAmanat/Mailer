@@ -252,7 +252,7 @@ async function streamLeadsCsv(res, baseQuery, filename = 'leads.csv') {
 
 /** Campaigns a user can add leads to. */
 async function enrollableCampaigns(user) {
-  const q = db('campaigns').whereNotIn('status', ['archived', 'completed']).orderBy('created_at', 'desc').select('id', 'name', 'status');
+  const q = db('campaigns').whereNot('status', 'archived').orderBy('created_at', 'desc').select('id', 'name', 'status');
   if (!isAdmin(user)) q.where('owner_user_id', user.id);
   return q;
 }

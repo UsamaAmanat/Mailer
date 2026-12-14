@@ -52,8 +52,12 @@ async function takeNewLeadSlot(campaign, ctx) {
 /** Email node: queue a message (or advance if this step was already sent). */
 async function handleEmailNode(cl, node, campaign, lead, ctx) {
   const t = ctx.t;
-  const existing = await db('outbound_messages').where({ campaign_lead_id: cl.id, node_id: node.id })
-    .whereIn('status', ['queued', 'sending', 'sent', 'uncertain']).orderBy('id', 'desc').first();
+  // Only messages created since the lead entered this step count, so a step
+  // that is restarted (leadState.restartEnrollment) is sent again.
+  const existingQ = db('outbound_messages').where({ campaign_lead_id: cl.id, node_id: node.id })
+    .whereIn('status', ['queued', 'sending', 'sent', 'uncertain']);
+  if (cl.node_entered_at) existingQ.andWhere('created_at', '>=', Number(cl.node_entered_at));
+  const existing = await existingQ.orderBy('id', 'desc').first();
   if (existing && existing.status === 'sent') return { advance: node.next_node_id };
   if (existing) {
     await updateEnrollment(cl, { next_run_at: null });
@@ -174,6 +178,9 @@ async function processEnrollment(enrollmentId, ctx) {
     await leadState.stopEnrollment(cl.id, 'stopped', 'lead_deleted');
     return 'stopped';
   }
+  // No current node + steps already sent = the last step was sent and the
+  // sequence ended. Never fall back to the root, which would re-send step 1.
+  if (!cl.current_node_id && Number(cl.steps_sent) > 0) return complete(cl);
   const graph = await ctx.graph(campaign.id);
   let nodeId = cl.current_node_id ? Number(cl.current_node_id) : graph.root && graph.root.id;
 

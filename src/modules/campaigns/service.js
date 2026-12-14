@@ -221,7 +221,7 @@ async function launch(campaign, { acknowledge = false } = {}) {
 async function setStatus(campaign, status) {
   const allowed = {
     paused: ['active', 'scheduled', 'archived'],
-    active: ['paused'],
+    active: ['paused', 'completed'],
     archived: ['draft', 'paused', 'completed', 'active', 'scheduled'],
     draft: ['archived'],
   };
@@ -309,13 +309,7 @@ async function applyLeadAction(campaign, enrollmentIds, action, { userId, step =
         ok = true;
         break;
       case 'restart':
-        await leadState.cancelQueued(cl.id);
-        await db('campaign_leads').where({ id: cl.id }).update({
-          status: 'active', current_node_id: restartNode.id, node_entered_at: now(), next_run_at: now(), resume_at: null,
-          stop_reason: null, stop_meta_json: null, completed_at: null, updated_at: now(),
-        });
-        await leadState.recordEvent({ type: 'status', campaignLeadId: cl.id, leadId: cl.lead_id, campaignId: campaign.id, userId, meta: { from: cl.status, to: 'active', reason: `restart_step_${step}` } });
-        ok = true;
+        ok = await leadState.restartEnrollment(cl.id, restartNode.id, { userId, reason: `restart_step_${step}` });
         break;
       case 'remove':
         await leadState.cancelQueued(cl.id);

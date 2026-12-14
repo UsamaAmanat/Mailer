@@ -24,7 +24,7 @@ const { escapeHtml } = require('../../lib/html');
 const { campaignSettings, nodeConfig } = require('../../services/campaignSettings');
 const access = require('../../services/access');
 const { audit } = require('../../services/audit');
-const { enrollLeads } = require('../../services/enrollment');
+const { enrollLeads, startNote } = require('../../services/enrollment');
 const { paginate } = require('../../services/paginate');
 const { prepareRenderContext, renderMessage, STANDARD_FIELDS } = require('../../services/render');
 const { HttpError, flash, validate, idParam } = require('../../web/middleware');
@@ -454,7 +454,7 @@ router.post('/:id/leads/add', async (req, res) => {
     r.existing && `${r.existing} already enrolled`, r.suppressed && `${r.suppressed} suppressed`,
     r.otherCampaign && `${r.otherCampaign} active in another campaign`, r.inactive && `${r.inactive} bounced/unsubscribed`,
   ].filter(Boolean);
-  flash(req, r.added ? 'success' : 'warning', `Added ${r.added} lead(s).${skipped.length ? ` Skipped: ${skipped.join(', ')}.` : ''}`);
+  flash(req, r.added ? 'success' : 'warning', `Added ${r.added} lead(s).${skipped.length ? ` Skipped: ${skipped.join(', ')}.` : ''}${r.note ? ` ${r.note}` : ''}`);
   res.redirect(`/campaigns/${campaign.id}/leads`);
 });
 
@@ -465,7 +465,12 @@ router.post('/:id/leads/action', async (req, res) => {
   if (!ids.length) throw new HttpError(422, 'Select at least one lead.');
   const n = await svc.applyLeadAction(campaign, ids, action, { userId: req.user.id, step: int(req.body.step, 1, 1, 100) });
   if (['remove', 'stop', 'restart'].includes(action)) await audit(req, `campaign.leads_${action}`, { entity: 'campaign', entityId: campaign.id, meta: { count: n } });
-  flash(req, 'success', `${n} lead(s) updated.`);
+  let note = '';
+  if (n && ['restart', 'resume'].includes(action)) {
+    const after = await db('campaigns').where({ id: campaign.id }).first('status');
+    note = startNote({ status: after.status, reopened: campaign.status === 'completed' && after.status === 'active' });
+  }
+  flash(req, 'success', `${n} lead(s) updated.${note ? ` ${note}` : ''}`);
   res.redirect(`/campaigns/${campaign.id}/leads${req.body.return_qs ? `?${String(req.body.return_qs).replace(/^\?/, '')}` : ''}`);
 });
 

@@ -65,6 +65,18 @@
   <% } %>
 </div>
 
+<%
+  const statusHint = {
+    completed: 'This campaign is completed. Adding leads, or restarting or resuming a lead, reopens it automatically.',
+    paused: 'This campaign is paused. No emails are sent and new leads wait as Pending until you resume it.',
+    draft: 'This campaign is a draft. Nothing is sent until you launch it.',
+    archived: 'This campaign is archived. Restore it to make changes or send again.',
+  }[st];
+%>
+<% if (statusHint) { %>
+  <div class="alert alert-info"><%- h.icon('info') %><div><%= statusHint %></div></div>
+<% } %>
+
 <nav class="tabs" aria-label="Campaign sections">
   <% tabs.forEach(function (t) { %>
     <a class="tab <%= tabKey === t[0] ? 'active' : '' %>" href="<%= base + t[1] %>" <%- tabKey === t[0] ? 'aria-current="page"' : '' %>>

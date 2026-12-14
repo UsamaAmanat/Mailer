@@ -41,7 +41,7 @@ async function loadLead(req) {
 async function campaignForEnroll(req, campaignId) {
   const c = await db('campaigns').where({ id: Number(campaignId) || 0 }).first();
   if (!c || !canEditCampaign(req.user, c)) throw new HttpError(404, 'Campaign not found.');
-  if (['archived', 'completed'].includes(c.status)) throw new HttpError(422, 'That campaign is archived or completed.');
+  if (c.status === 'archived') throw new HttpError(422, 'That campaign is archived. Restore it first.');
   return c;
 }
 
@@ -82,7 +82,7 @@ router.post('/bulk', async (req, res) => {
     const c = await campaignForEnroll(req, req.body.campaign_id);
     const r = await enrollLeads(c.id, ids, { userId: req.user.id });
     await audit(req, 'leads.enroll', { entity: 'campaign', entityId: c.id, meta: r });
-    flash(req, r.added ? 'success' : 'warning', `${c.name}: ${summarizeEnroll(r)}`);
+    flash(req, r.added ? 'success' : 'warning', `${c.name}: ${summarizeEnroll(r)}${r.note ? ` ${r.note}` : ''}`);
   } else if (action === 'tag_add' || action === 'tag_remove') {
     const tag = String(req.body.tag || '').trim();
     if (!TAG_RE.test(tag)) throw new HttpError(422, 'Enter a tag (letters, numbers, spaces, - _ . : +).');
@@ -196,7 +196,7 @@ router.post('/', async (req, res) => {
   if (req.body.campaign_id) {
     const c = await campaignForEnroll(req, req.body.campaign_id);
     const r = await enrollLeads(c.id, [id], { userId: req.user.id });
-    flash(req, r.added ? 'success' : 'warning', r.added ? `Lead added and enrolled in ${c.name}.` : `Lead added. Not enrolled: ${summarizeEnroll(r)}`);
+    flash(req, r.added ? 'success' : 'warning', r.added ? `Lead added and enrolled in ${c.name}.${r.note ? ` ${r.note}` : ''}` : `Lead added. Not enrolled: ${summarizeEnroll(r)}`);
   } else {
     flash(req, 'success', sup ? 'Lead added (address is on the suppression list).' : 'Lead added.');
   }
@@ -281,7 +281,7 @@ router.post('/:id/enroll', async (req, res) => {
   const lead = await loadLead(req);
   const c = await campaignForEnroll(req, req.body.campaign_id);
   const r = await enrollLeads(c.id, [lead.id], { userId: req.user.id, skipActiveElsewhere: req.body.force === 'on' ? false : undefined });
-  flash(req, r.added ? 'success' : 'warning', r.added ? `Enrolled in ${c.name}.` : `Not enrolled: ${summarizeEnroll(r)}`);
+  flash(req, r.added ? 'success' : 'warning', r.added ? `Enrolled in ${c.name}.${r.note ? ` ${r.note}` : ''}` : `Not enrolled: ${summarizeEnroll(r)}`);
   res.redirect(`/leads/${lead.id}`);
 });
 

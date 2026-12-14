@@ -14,6 +14,7 @@ const { db, now, js, insertId } = require('../db');
 const { ENROLLMENT_LIVE, ENROLLMENT_PAUSED, ENROLLMENT_FINAL } = require('../lib/constants');
 const { addSuppression } = require('./suppression');
 const { emitWebhook } = require('./notify');
+const { reopenIfCompleted } = require('./enrollment');
 
 /** Insert an event row. Returns id. */
 async function recordEvent(ev, trx) {
@@ -104,6 +105,31 @@ async function resumeEnrollment(enrollmentId, { userId = null, reason = 'resumed
     type: 'status', campaignLeadId: cl.id, leadId: cl.lead_id, campaignId: cl.campaign_id, mailboxId: cl.mailbox_id,
     userId, meta: { from: cl.status, to: 'active', reason },
   });
+  await reopenIfCompleted(cl.campaign_id);
+  return true;
+}
+
+/**
+ * Restart an enrollment (any status) from a given node. Clears stop/reply
+ * state so the lead is emailed again; steps already sent are re-sent because
+ * the engine only counts messages created after node_entered_at.
+ * Reopens the campaign if it was completed.
+ */
+async function restartEnrollment(enrollmentId, nodeId, { userId = null, reason = 'restart' } = {}) {
+  const cl = await db('campaign_leads').where({ id: enrollmentId }).first();
+  if (!cl) return false;
+  const t = now();
+  await cancelQueued(enrollmentId);
+  await db('campaign_leads').where({ id: enrollmentId }).update({
+    status: cl.steps_sent ? 'active' : 'pending', current_node_id: nodeId, node_entered_at: t, next_run_at: t,
+    resume_at: null, stop_reason: null, stop_meta_json: null, completed_at: null, replied_at: null,
+    reply_category: null, soft_bounces: 0, updated_at: t,
+  });
+  await recordEvent({
+    type: 'status', campaignLeadId: cl.id, leadId: cl.lead_id, campaignId: cl.campaign_id, mailboxId: cl.mailbox_id,
+    userId, meta: { from: cl.status, to: 'active', reason },
+  });
+  await reopenIfCompleted(cl.campaign_id);
   return true;
 }
 
@@ -126,6 +152,6 @@ async function unsubscribeLead(leadId, { source = 'link', outboundMessageId = nu
 }
 
 module.exports = {
-  recordEvent, cancelQueued, stopEnrollment, stopLead, pauseEnrollment, resumeEnrollment,
+  recordEvent, cancelQueued, stopEnrollment, stopLead, pauseEnrollment, resumeEnrollment, restartEnrollment,
   markMeetingBooked, unsubscribeLead,
 };
