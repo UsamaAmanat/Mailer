@@ -1,0 +1,78 @@
+<%
+  const chip = (label, c) => {
+    const st = c ? c.status : 'unknown';
+    const color = st === 'pass' ? 'green' : st === 'warn' ? 'amber' : st === 'unknown' ? 'gray' : 'red';
+    const icon = st === 'pass' ? 'check' : st === 'warn' ? 'triangle-alert' : st === 'unknown' ? 'minus' : 'x';
+    return `<span class="badge badge-${color}" title="${c ? h.esc(c.message || '') : 'Not checked'}">${h.icon(icon, 'icon-xs')}${label}</span>`;
+  };
+  const ringColor = (s) => s === null || s === undefined ? 'var(--text-3)' : s >= 80 ? 'var(--green)' : s >= 60 ? 'var(--amber)' : 'var(--red)';
+%>
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Deliverability</h1>
+    <p class="page-subtitle">Authentication, reputation and inbox placement for every sending domain.</p>
+  </div>
+  <% if (isAdmin && cards.length) { %>
+  <div class="page-actions">
+    <form method="post" action="/deliverability/check-all" class="inline-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <button class="btn" type="submit"><%- h.icon('refresh-cw') %>Run all checks</button>
+    </form>
+    <a class="btn btn-primary" href="/deliverability/placement"><%- h.icon('inbox') %>Placement test</a>
+  </div>
+  <% } %>
+</div>
+
+<%- include('_nav') %>
+
+<% if (!seedCount) { %>
+  <div class="alert alert-info"><%- h.icon('sprout') %><div><div class="alert-title">Add seed accounts for real inbox data</div>Connect a few personal Gmail/Yahoo accounts you own (with app passwords). They power warm-up engagement, placement tests and live SPF/DKIM/DMARC verification. <a href="/deliverability/seeds">Add seed accounts</a></div></div>
+<% } %>
+
+<% if (!cards.length) { %>
+  <div class="card"><div class="card-body">
+    <%- include('../partials/empty', { icon: 'shield-check', title: 'No sending domains yet', text: 'Domains appear here automatically when you connect a mailbox.', action: isAdmin ? { href: '/mailboxes/new', label: 'Connect mailbox', icon: 'mail-plus' } : null }) %>
+  </div></div>
+<% } else { %>
+  <div class="grid grid-2">
+    <% cards.forEach(function (c) { const d = c.domain; const checks = c.dns ? c.dns.checks : {}; %>
+      <a class="card card-hover domain-card" href="/deliverability/domains/<%= d.id %>">
+        <div class="card-body">
+          <div class="row gap-lg">
+            <div class="score-ring" style="--v:<%= d.health_score || 0 %>;--c:<%= ringColor(d.health_score) %>"><span><%= d.health_score ?? '–' %></span></div>
+            <div class="grow" style="min-width:0">
+              <div class="row-between"><h3 class="truncate"><%= d.name %></h3><%- h.icon('chevron-right', 'icon-sm subtle') %></div>
+              <div class="small muted"><%= c.mailboxes.length %> mailbox(es) · <%= c.warmupOn %> warming up<% if (c.dns && c.dns.ip) { %> · IP <span class="mono"><%= c.dns.ip %></span><% } %></div>
+              <div class="row row-wrap gap-xs mt-2">
+                <%- chip('SPF', checks.spf) %><%- chip('DKIM', checks.dkim) %><%- chip('DMARC', checks.dmarc) %><%- chip('MX', checks.mx) %><%- chip('PTR', checks.ptr) %><%- chip('Tracking', checks.tracking) %>
+              </div>
+            </div>
+          </div>
+          <div class="domain-card-foot">
+            <span>
+              <% if (!c.bl.checked) { %><span class="badge badge-gray">Blacklists not checked</span>
+              <% } else if (c.bl.listed.length) { %><span class="badge badge-red"><%- h.icon('ban', 'icon-xs') %>Listed on <%= c.bl.listed.length %></span>
+              <% } else { %><span class="badge badge-green"><%- h.icon('check', 'icon-xs') %>Not blacklisted</span><% } %>
+            </span>
+            <span class="subtle small">DNS checked <%= d.last_dns_check_at ? h.timeAgo(d.last_dns_check_at) : 'never' %></span>
+          </div>
+        </div>
+      </a>
+    <% }) %>
+  </div>
+
+  <% if (tests.length) { %>
+    <div class="section-title"><h2>Recent placement tests</h2><a class="btn btn-ghost btn-sm" href="/deliverability/placement">View all</a></div>
+    <div class="card"><div class="list">
+      <% tests.forEach(function (t) { const s = JSON.parse(t.summary_json || '{}'); %>
+        <a class="list-item" href="/deliverability/placement/<%= t.id %>">
+          <%- h.icon('inbox', 'subtle') %>
+          <span class="grow truncate"><%= t.subject || 'Placement test' %></span>
+          <% if (s.counts) { %><span class="small"><span class="text-green"><%= (s.counts.inbox || 0) + (s.counts.promotions || 0) + (s.counts.updates || 0) %> inbox</span> · <span class="text-red"><%= s.counts.spam || 0 %> spam</span></span><% } %>
+          <%- h.badge(t.status) %>
+          <span class="subtle small nowrap"><%= h.timeAgo(t.created_at) %></span>
+        </a>
+      <% }) %>
+    </div></div>
+  <% } %>
+<% } %>

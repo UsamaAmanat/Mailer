@@ -1,0 +1,77 @@
+<%
+  const base = { ...filters }; delete base.page;
+  const link = (over) => '/inbox' + h.qs({ ...base, page: undefined }, over);
+  const cur = filters.status || 'inbox';
+  const views = [
+    { key: 'inbox', label: 'All conversations', icon: 'inbox', count: counts.all, over: { status: undefined, assigned: undefined } },
+    { key: 'unread', label: 'Unread', icon: 'mail', count: counts.unread, over: { status: 'unread', assigned: undefined } },
+    { key: 'review', label: 'Needs review', icon: 'circle-help', count: counts.review, over: { status: 'review', assigned: undefined } },
+    { key: 'archived', label: 'Archived', icon: 'archive', over: { status: 'archived', assigned: undefined } },
+  ];
+%>
+<div class="filter-group">
+  <% views.forEach(function (v) { const active = cur === v.key && !filters.assigned; %>
+    <a class="filter-link <%= active ? 'active' : '' %>" href="<%= link(v.over) %>">
+      <%- h.icon(v.icon, 'icon-sm') %><span class="grow"><%= v.label %></span>
+      <% if (v.count) { %><span class="filter-count"><%= v.count > 999 ? '999+' : v.count %></span><% } %>
+    </a>
+  <% }) %>
+  <a class="filter-link <%= filters.assigned === 'me' ? 'active' : '' %>" href="<%= link({ assigned: filters.assigned === 'me' ? undefined : 'me' }) %>">
+    <%- h.icon('user-round-check', 'icon-sm') %><span class="grow">Assigned to me</span>
+  </a>
+  <a class="filter-link <%= filters.assigned === 'none' ? 'active' : '' %>" href="<%= link({ assigned: filters.assigned === 'none' ? undefined : 'none' }) %>">
+    <%- h.icon('users', 'icon-sm') %><span class="grow">Unassigned</span>
+  </a>
+</div>
+
+<div class="filter-group">
+  <div class="filter-title">Categories</div>
+  <% categories.forEach(function (c) { const active = filters.category === c.key; const n = counts.category[c.key] || 0; %>
+    <a class="filter-link <%= active ? 'active' : '' %>" href="<%= link({ category: active ? undefined : c.key }) %>">
+      <span class="cat-dot cat-<%= c.color %>"></span><span class="grow truncate"><%= c.label %></span>
+      <% if (n) { %><span class="filter-count"><%= n %></span><% } %>
+    </a>
+  <% }) %>
+</div>
+
+<% if (options.mailboxes.length) { %>
+<div class="filter-group">
+  <div class="filter-title">Mailboxes</div>
+  <% options.mailboxes.forEach(function (m) { const active = String(filters.mailbox) === String(m.id); const n = counts.mailbox[String(m.id)] || 0; %>
+    <a class="filter-link <%= active ? 'active' : '' %>" href="<%= link({ mailbox: active ? undefined : m.id }) %>" title="<%= m.email %>">
+      <%- h.icon('at-sign', 'icon-sm') %><span class="grow truncate"><%= m.email %></span>
+      <% if (n) { %><span class="filter-count"><%= n %></span><% } %>
+    </a>
+  <% }) %>
+</div>
+<% } %>
+
+<form class="filter-group filter-form" method="get" action="/inbox">
+  <div class="filter-title">More filters</div>
+  <% ['status', 'category', 'mailbox', 'assigned', 'q'].forEach(function (k) { if (filters[k]) { %>
+    <input type="hidden" name="<%= k %>" value="<%= filters[k] %>">
+  <% } }) %>
+  <div class="field">
+    <label for="f-campaign">Campaign</label>
+    <select id="f-campaign" name="campaign" class="select-sm" data-autosubmit>
+      <option value="">All campaigns</option>
+      <% options.campaigns.forEach(function (c) { %>
+        <option value="<%= c.id %>" <%= String(filters.campaign) === String(c.id) ? 'selected' : '' %>><%= c.name %></option>
+      <% }) %>
+    </select>
+  </div>
+  <div class="form-row" style="grid-template-columns:1fr 1fr;gap:0 8px">
+    <div class="field">
+      <label for="f-from">From</label>
+      <input id="f-from" class="input-sm" type="date" name="from" value="<%= filters.from || '' %>">
+    </div>
+    <div class="field">
+      <label for="f-to">To</label>
+      <input id="f-to" class="input-sm" type="date" name="to" value="<%= filters.to || '' %>">
+    </div>
+  </div>
+  <div class="row gap-sm">
+    <button class="btn btn-sm grow" type="submit">Apply</button>
+    <a class="btn btn-sm btn-ghost" href="/inbox">Reset</a>
+  </div>
+</form>

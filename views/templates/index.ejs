@@ -1,0 +1,45 @@
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Templates</h1>
+    <p class="page-subtitle">Reusable emails for sequences and quick-reply snippets for the inbox.</p>
+  </div>
+  <% if (canWrite) { %>
+  <div class="page-actions">
+    <a class="btn btn-primary" href="/templates/new?kind=<%= kind %>"><%- h.icon('plus') %>New <%= kind === 'snippet' ? 'snippet' : 'template' %></a>
+  </div>
+  <% } %>
+</div>
+
+<nav class="tabs">
+  <a class="tab <%= kind === 'email' ? 'active' : '' %>" href="/templates?kind=email"><%- h.icon('mail', 'icon-sm') %>Email templates<span class="badge badge-gray"><%= h.num(counts.email || 0) %></span></a>
+  <a class="tab <%= kind === 'snippet' ? 'active' : '' %>" href="/templates?kind=snippet"><%- h.icon('message-square-text', 'icon-sm') %>Reply snippets<span class="badge badge-gray"><%= h.num(counts.snippet || 0) %></span></a>
+</nav>
+
+<div class="card">
+  <form class="toolbar" method="get" action="/templates" role="search">
+    <input type="hidden" name="kind" value="<%= kind %>">
+    <div class="search"><%- h.icon('search') %><input class="input" type="search" name="q" value="<%= q %>" placeholder="Search by name…" aria-label="Search templates"></div>
+  </form>
+  <% if (!rows.length) { %>
+    <%- include('../partials/empty', { icon: kind === 'snippet' ? 'message-square-text' : 'file-text', title: q ? 'No templates match' : (kind === 'snippet' ? 'No snippets yet' : 'No templates yet'), text: kind === 'snippet' ? 'Snippets are canned replies you can insert when answering leads in the inbox.' : 'Save proven emails here and load them into any sequence step.', action: canWrite && !q ? { href: '/templates/new?kind=' + kind, label: 'Create one', icon: 'plus' } : null }) %>
+  <% } else { %>
+  <div class="tpl-grid">
+    <% rows.forEach(function (t) { %>
+      <a class="card card-hover tpl-card" href="/templates/<%= t.id %>">
+        <div class="card-body">
+          <div class="row-between mb-2">
+            <span class="semibold truncate"><%= t.name %></span>
+            <span class="row gap-xs">
+              <% if (t.is_shared) { %><span class="badge badge-blue badge-sm">Shared</span><% } %>
+              <span class="badge badge-gray badge-sm"><%= t.body_format === 'html' ? 'HTML' : 'Text' %></span>
+            </span>
+          </div>
+          <% if (t.kind === 'email' && t.subject) { %><div class="small truncate mb-1"><span class="subtle">Subject:</span> <%= t.subject %></div><% } %>
+          <div class="tpl-snippet"><%= h.truncate(String(t.body || '').replace(/<[^>]+>/g, ' '), 220) %></div>
+          <div class="cell-sub mt-2"><%= t.owner_name || '—' %> · updated <%= h.timeAgo(t.updated_at) %></div>
+        </div>
+      </a>
+    <% }) %>
+  </div>
+  <% } %>
+</div>

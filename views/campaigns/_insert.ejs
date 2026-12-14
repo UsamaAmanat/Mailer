@@ -1,0 +1,25 @@
+<%# "+" insert control on an edge. params: ctx, parentId, slot, allowEnd, label %>
+<div class="flow-insert">
+  <div class="flow-line"></div>
+  <details class="dropdown flow-add">
+    <summary class="<%= typeof label !== 'undefined' && label ? 'btn btn-primary' : 'flow-add-btn' %>" aria-label="Add a step here" title="Add a step here">
+      <%- h.icon('plus', 'icon-sm') %><%= typeof label !== 'undefined' && label ? label : '' %>
+    </summary>
+    <div class="dropdown-menu flow-add-menu">
+      <form method="post" action="/campaigns/<%= ctx.campaign.id %>/nodes">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="slot" value="<%= slot %>">
+        <% if (parentId) { %><input type="hidden" name="parent_id" value="<%= parentId %>"><% } %>
+        <div class="dropdown-header">Add step</div>
+        <button class="dropdown-item" type="submit" name="type" value="email"><span class="node-icon node-icon-email"><%- h.icon('mail', 'icon-xs') %></span><span><strong>Email</strong><span class="cell-sub">Send a message (A/B variants)</span></span></button>
+        <button class="dropdown-item" type="submit" name="type" value="wait"><span class="node-icon node-icon-wait"><%- h.icon('hourglass', 'icon-xs') %></span><span><strong>Wait</strong><span class="cell-sub">Delay before the next step</span></span></button>
+        <button class="dropdown-item" type="submit" name="type" value="condition"><span class="node-icon node-icon-condition"><%- h.icon('split', 'icon-xs') %></span><span><strong>Condition</strong><span class="cell-sub">Branch on opens, clicks, replies, fields</span></span></button>
+        <button class="dropdown-item" type="submit" name="type" value="action"><span class="node-icon node-icon-action"><%- h.icon('zap', 'icon-xs') %></span><span><strong>Action</strong><span class="cell-sub">Tag, move, notify or stop</span></span></button>
+        <% if (allowEnd) { %>
+        <button class="dropdown-item" type="submit" name="type" value="end"><span class="node-icon node-icon-end"><%- h.icon('circle-stop', 'icon-xs') %></span><span><strong>End</strong><span class="cell-sub">Explicitly finish this path</span></span></button>
+        <% } %>
+      </form>
+    </div>
+  </details>
+  <div class="flow-line"></div>
+</div>

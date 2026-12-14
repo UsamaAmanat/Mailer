@@ -1,0 +1,19 @@
+<div class="card">
+  <div class="card-body">
+    <div class="empty-icon"><%- h.icon('shield-check') %></div>
+    <h1 class="auth-title">Two-factor authentication</h1>
+    <p class="auth-sub">Enter the 6-digit code from your authenticator app.</p>
+    <% if (typeof error !== 'undefined' && error) { %>
+      <div class="alert alert-danger"><%- h.icon('circle-alert') %><div><%= error %></div></div>
+    <% } %>
+    <form method="post" action="/2fa">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="field">
+        <label for="code">Authentication code</label>
+        <input id="code" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus style="font-size:20px;letter-spacing:0.3em;text-align:center;height:48px">
+      </div>
+      <button class="btn btn-primary btn-lg btn-block" type="submit">Verify</button>
+    </form>
+    <p class="auth-foot"><a href="/login">Use a different account</a></p>
+  </div>
+</div>

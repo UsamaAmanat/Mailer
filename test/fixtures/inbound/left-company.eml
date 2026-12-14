@@ -1,0 +1,11 @@
+From: Jane Doe <__LEAD__>
+To: __MAILBOX__
+Subject: Automatic reply: __SUBJECT__
+Date: Mon, 14 Dec 2026 16:30:00 +0000
+Message-ID: <left-__RAND__@acme.test>
+In-Reply-To: __MSGID__
+X-Autoreply: yes
+Content-Type: text/plain; charset=utf-8
+
+Jane Doe is no longer with Acme. This mailbox is no longer monitored.
+For sales enquiries please contact mark@acme.test.

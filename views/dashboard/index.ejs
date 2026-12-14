@@ -1,0 +1,208 @@
+<%
+  const hour = new Date().getHours();
+  const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const firstName = (user.name || '').split(' ')[0];
+  const bounceRate = cur.sent ? (cur.bounced / cur.sent) * 100 : 0;
+  const tiles = [
+    { label: 'Sent', value: h.num(cur.sent), icon: 'send', color: '', sub: h.num(cur.delivered) + ' delivered', delta: deltas.sent, tip: 'Messages accepted by your SMTP server.' },
+    { label: 'Replies', value: h.num(cur.replies), icon: 'reply', color: 'teal', sub: h.pct(cur.replies, cur.delivered) + ' of delivered', delta: deltas.replies, tip: 'Leads with at least one genuine reply (auto-replies, OOO and bounces excluded).' },
+    { label: 'Positive replies', value: h.num(cur.positive), icon: 'smile', color: 'green', sub: h.pct(cur.positive, cur.replies) + ' of replies', delta: deltas.positive, tip: 'Replies categorized Interested or Meeting.' },
+    { label: 'Meetings', value: h.num(cur.meetings), icon: 'calendar-check', color: 'purple', sub: 'booked', tip: 'Leads marked meeting booked (manually, by reply or by webhook).' },
+    { label: 'Opens', value: h.num(cur.opens), icon: 'eye', color: 'amber', sub: h.pct(cur.opens, cur.delivered) + ' open rate', tip: 'Unique human opens (HTML emails only). Apple Mail proxy opens excluded: ' + h.num(cur.opens_proxy) + '.' },
+    { label: 'Bounce rate', value: cur.sent ? bounceRate.toFixed(1) + '%' : '—', icon: 'mail-x', color: bounceRate > 3 ? 'red' : 'green', sub: h.num(cur.bounced) + ' bounced', tip: '(Hard + final soft bounces) ÷ Sent. Keep under 3%.' },
+    { label: 'Unsubscribes', value: h.num(cur.unsubscribes), icon: 'user-x', color: 'red', sub: h.pct(cur.unsubscribes, cur.delivered) + ' of delivered', tip: 'Unsubscribes ÷ Delivered.' },
+  ];
+%>
+<div class="page-header">
+  <div>
+    <h1 class="page-title"><%= greet %><%= firstName ? ', ' + firstName : '' %> 👋</h1>
+    <p class="page-subtitle">Here's how your outreach is doing · <%= rangeLabel.toLowerCase() %></p>
+  </div>
+  <div class="page-actions">
+    <nav class="segmented" aria-label="Date range">
+      <a href="/?range=today" class="<%= range === 'today' ? 'active' : '' %>">Today</a>
+      <a href="/?range=7d" class="<%= range === '7d' ? 'active' : '' %>">7 days</a>
+      <a href="/?range=30d" class="<%= range === '30d' ? 'active' : '' %>">30 days</a>
+    </nav>
+    <a class="btn" href="/reports"><%- h.icon('chart-column') %>Reports</a>
+  </div>
+</div>
+
+<% if (sendingPaused) { %>
+  <div class="alert alert-warning">
+    <%- h.icon('pause') %>
+    <div class="grow"><div class="alert-title">All sending is paused</div>No campaign emails are going out until sending is resumed.</div>
+    <% if (isAdmin) { %><a class="btn btn-sm" href="/settings/sending">Manage</a><% } %>
+  </div>
+<% } %>
+
+<% if (!onb.complete) { %>
+  <div class="card mb-4 onboarding">
+    <div class="card-header">
+      <div>
+        <div class="card-title"><%- h.icon('sparkles') %>Get your first campaign out</div>
+        <div class="card-subtitle"><%= onb.doneCount %> of <%= onb.steps.length %> steps complete</div>
+      </div>
+      <div class="progress" style="width:160px"><span style="width:<%= Math.round(onb.doneCount / onb.steps.length * 100) %>%"></span></div>
+    </div>
+    <div class="onboarding-steps">
+      <% onb.steps.forEach(function (s, i) { %>
+        <a class="onboarding-step <%= s.done ? 'done' : '' %>" href="<%= s.href %>">
+          <span class="onboarding-num"><%- s.done ? h.icon('check', 'icon-sm') : (i + 1) %></span>
+          <span class="grow">
+            <span class="semibold"><%= s.title %></span>
+            <span class="cell-sub"><%= s.text %></span>
+          </span>
+          <%- h.icon(s.done ? 'circle-check' : 'chevron-right', 'icon-sm ' + (s.done ? 'ok-icon' : 'subtle')) %>
+        </a>
+      <% }) %>
+    </div>
+  </div>
+<% } %>
+
+<div class="kpi-grid">
+  <% tiles.forEach(function (t) { %>
+    <div class="stat" title="<%= t.tip %>">
+      <span class="stat-icon <%= t.color %>"><%- h.icon(t.icon, 'icon-sm') %></span>
+      <div class="stat-label"><%= t.label %></div>
+      <div class="stat-value"><%= t.value %></div>
+      <div class="stat-sub">
+        <%= t.sub %>
+        <% if (t.delta) { %><span class="stat-delta <%= t.delta.dir %>" title="vs previous period"> · <%= t.delta.text %></span><% } %>
+      </div>
+    </div>
+  <% }) %>
+</div>
+
+<div class="grid grid-sidebar mt-4">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title"><%- h.icon('activity') %>Activity</div>
+        <div class="card-subtitle">Emails sent, opens and replies per day (UTC)</div>
+      </div>
+    </div>
+    <div class="card-body">
+      <% if (hasActivity) { %>
+        <div class="chart-box"><canvas data-chart data-chart-src="#dash-chart" aria-label="Activity chart" role="img"></canvas></div>
+        <script type="application/json" id="dash-chart"><%- h.json(chart) %></script>
+      <% } else { %>
+        <%- include('../partials/empty', { icon: 'chart-line', title: 'No activity yet', text: 'Once your campaigns start sending, daily activity shows up here.' }) %>
+      <% } %>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title"><%- h.icon('inbox') %>Inbox</div>
+      <a class="btn btn-ghost btn-sm" href="/inbox">Open<%- h.icon('arrow-right', 'icon-xs') %></a>
+    </div>
+    <div class="list">
+      <% inbox.cats.filter(function (c) { return c.total > 0 || ['interested','meeting','not_interested','not_now','uncategorized'].includes(c.key); }).forEach(function (c) { %>
+        <a class="list-item cat-row" href="/inbox?category=<%= c.key %>">
+          <span class="badge badge-<%= c.color %> badge-dotonly"><span class="dot"></span></span>
+          <span class="grow"><%= c.label %></span>
+          <% if (c.unread) { %><span class="badge badge-blue"><%= c.unread %> new</span><% } %>
+          <span class="semibold num-cell"><%= h.num(c.total) %></span>
+        </a>
+      <% }) %>
+    </div>
+  </div>
+</div>
+
+<div class="grid grid-2 mt-4">
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title"><%- h.icon('triangle-alert') %>Campaigns needing attention</div>
+      <a class="btn btn-ghost btn-sm" href="/campaigns">All campaigns</a>
+    </div>
+    <% if (attention.length) { %>
+      <div class="list">
+        <% attention.forEach(function (c) { %>
+          <a class="list-item" href="/campaigns/<%= c.id %>">
+            <span class="grow truncate">
+              <span class="semibold"><%= c.name %></span>
+              <span class="row row-wrap gap-xs mt-1">
+                <% c.reasons.forEach(function (r) { %><span class="badge badge-<%= r.color %> badge-sm"><%= r.text %></span><% }) %>
+              </span>
+            </span>
+            <%- h.badge(c.status) %>
+          </a>
+        <% }) %>
+      </div>
+    <% } else { %>
+      <div class="card-body">
+        <div class="empty" style="padding:24px 8px">
+          <div class="empty-icon" style="background:var(--green-soft);color:var(--green-text)"><%- h.icon('circle-check') %></div>
+          <h3>All clear</h3>
+          <p>No errors, bounce spikes or stalled campaigns.</p>
+        </div>
+      </div>
+    <% } %>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title"><%- h.icon('mail') %>Mailbox health</div>
+      <a class="btn btn-ghost btn-sm" href="/mailboxes">Manage</a>
+    </div>
+    <% if (boxes.length) { %>
+      <div class="list">
+        <% boxes.forEach(function (b) {
+          const pctUsed = b.daily_limit ? Math.min(100, Math.round(b.sentToday / b.daily_limit * 100)) : 0;
+          const dot = b.status === 'active' ? 'green' : b.status === 'warming' ? 'purple' : b.status === 'error' ? 'red' : 'amber';
+          const score = b.health_score;
+        %>
+          <a class="list-item" href="/mailboxes/<%= b.id %>">
+            <span class="status-dot <%= dot %>" title="<%= h.label(b.status) %>"></span>
+            <span class="grow" style="min-width:0">
+              <span class="row-between">
+                <span class="semibold truncate"><%= b.email %></span>
+                <span class="small subtle nowrap"><%= b.sentToday %> / <%= b.daily_limit %> today</span>
+              </span>
+              <span class="progress mt-1 <%= pctUsed >= 100 ? 'amber' : '' %>"><span style="width:<%= pctUsed %>%"></span></span>
+              <span class="cell-sub truncate">
+                <%= b.status === 'error' ? (b.last_error || 'Error') : (b.imap_last_error ? 'IMAP: ' + b.imap_last_error : 'Synced ' + h.timeAgo(b.imap_last_sync_at)) %>
+              </span>
+            </span>
+            <% if (score !== null && score !== undefined) { %>
+              <span class="badge badge-<%= score >= 80 ? 'green' : score >= 50 ? 'amber' : 'red' %>" title="Health score"><%= score %></span>
+            <% } %>
+          </a>
+        <% }) %>
+      </div>
+    <% } else { %>
+      <div class="card-body">
+        <%- include('../partials/empty', { icon: 'mail-plus', title: 'No mailboxes yet', text: 'Connect a DirectAdmin or Gmail mailbox to start sending.', action: { href: '/mailboxes/new', label: 'Add mailbox' } }) %>
+      </div>
+    <% } %>
+  </div>
+</div>
+
+<div class="card mt-4">
+  <div class="card-header">
+    <div class="card-title"><%- h.icon('smile') %>Recent positive replies</div>
+    <a class="btn btn-ghost btn-sm" href="/inbox?category=interested">View all</a>
+  </div>
+  <% if (inbox.recent.length) { %>
+    <div class="list">
+      <% inbox.recent.forEach(function (t) { %>
+        <a class="list-item" href="/inbox?thread=<%= t.id %>">
+          <span class="avatar"><%= h.initials(t.from_name, t.from_email) %></span>
+          <span class="grow" style="min-width:0">
+            <span class="row-between">
+              <span class="semibold truncate"><%= t.from_name || t.from_email %> <span class="subtle small"><%= t.from_name ? t.from_email : '' %></span></span>
+              <span class="small subtle nowrap"><%= h.timeAgo(t.last_inbound_at) %></span>
+            </span>
+            <span class="cell-sub truncate"><%= t.subject %> — <%= t.snippet %></span>
+          </span>
+          <%- h.categoryBadge(t.category) %>
+        </a>
+      <% }) %>
+    </div>
+  <% } else { %>
+    <div class="card-body">
+      <%- include('../partials/empty', { icon: 'inbox', title: 'No positive replies yet', text: 'Interested and meeting replies will appear here as they come in.' }) %>
+    </div>
+  <% } %>
+</div>

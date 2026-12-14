@@ -1,0 +1,77 @@
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Inbox placement tests</h1>
+    <p class="page-subtitle">Send a real email to your seed accounts and see whether it lands in Inbox, Promotions or Spam.</p>
+  </div>
+</div>
+
+<%- include('_nav') %>
+
+<div class="grid grid-sidebar">
+  <div class="card">
+    <div class="card-header"><div class="card-title"><%- h.icon('history') %>Test history</div></div>
+    <% if (!tests.length) { %>
+      <div class="card-body"><%- include('../partials/empty', { icon: 'inbox', title: 'No tests yet', text: 'Run your first placement test with the form on the right.' }) %></div>
+    <% } else { %>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Test</th><th>Mailbox</th><th>Result</th><th>Status</th><th>Started</th></tr></thead>
+        <tbody>
+        <% tests.forEach(function (t) { const c = t.summary.counts; %>
+          <tr data-href="/deliverability/placement/<%= t.id %>">
+            <td><a class="table-link" href="/deliverability/placement/<%= t.id %>"><%= h.truncate(t.subject || t.summary.rendered_subject || 'Placement test', 50) %></a><% if (t.summary.kind === 'auth') { %><span class="cell-sub">Live auth test</span><% } %></td>
+            <td class="small"><%= t.mailbox_email %></td>
+            <td class="small">
+              <% if (c) { const inbox = (c.inbox || 0) + (c.promotions || 0) + (c.updates || 0); %>
+                <div class="split-bar" style="width:120px"><span class="in" style="width:<%= t.summary.total ? inbox * 100 / t.summary.total : 0 %>%"></span><span class="sp" style="width:<%= t.summary.total ? (c.spam || 0) * 100 / t.summary.total : 0 %>%"></span></div>
+                <span class="subtle"><%= inbox %>/<%= t.summary.total %> inbox</span>
+              <% } else { %><span class="subtle">—</span><% } %>
+            </td>
+            <td><%- h.badge(t.status) %></td>
+            <td class="small nowrap"><%= h.timeAgo(t.created_at) %></td>
+          </tr>
+        <% }) %>
+        </tbody>
+      </table>
+    </div>
+    <% } %>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><div class="card-title"><%- h.icon('play') %>New test</div></div>
+    <% if (!seeds.length) { %>
+      <div class="card-body">
+        <p class="muted small">You need at least one seed account (purpose: placement) to run tests.</p>
+        <a class="btn btn-primary btn-block" href="/deliverability/seeds"><%- h.icon('sprout') %>Add seed accounts</a>
+      </div>
+    <% } else if (!isAdmin) { %>
+      <div class="card-body small muted">Only admins can start placement tests.</div>
+    <% } else { %>
+    <form method="post" action="/deliverability/placement">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="card-body">
+        <div class="field">
+          <label for="pt-mailbox">Send from</label>
+          <select id="pt-mailbox" name="mailbox_id" required>
+            <% mailboxes.forEach(function (m) { %><option value="<%= m.id %>"><%= m.email %></option><% }) %>
+          </select>
+        </div>
+        <div class="field">
+          <label for="pt-node">Content</label>
+          <select id="pt-node" name="node_id">
+            <option value="">Custom text (below)</option>
+            <% steps.forEach(function (s) { %><option value="<%= s.id %>"><%= s.campaign_name %> — Step <%= s.step %></option><% }) %>
+          </select>
+          <span class="help">Campaign steps are rendered for a sample lead, without tracking.</span>
+        </div>
+        <div data-show-when="node_id=">
+          <div class="field"><label for="pt-subject">Subject</label><input id="pt-subject" type="text" name="subject" value="<%= defaults.subject %>"></div>
+          <div class="field"><label for="pt-body">Body</label><textarea id="pt-body" name="body" rows="7"><%= defaults.body %></textarea></div>
+        </div>
+        <p class="small subtle mb-0">Sends to <%= seeds.length %> seed account(s): <%= seeds.map((s) => s.email).join(', ') %>.</p>
+      </div>
+      <div class="card-footer"><button class="btn btn-primary" type="submit"><%- h.icon('send') %>Start test</button></div>
+    </form>
+    <% } %>
+  </div>
+</div>

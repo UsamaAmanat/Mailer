@@ -1,0 +1,33 @@
+<%
+  const fq = h.qs(filters);
+  const statusLabels = { inbox: 'Inbox', unread: 'Unread', review: 'Needs review', archived: 'Archived', read: 'Read' };
+%>
+<div class="inbox-header">
+  <div class="row gap-sm">
+    <button class="btn btn-ghost btn-icon inbox-filters-toggle" type="button" data-inbox-filters-toggle aria-label="Show filters"><%- h.icon('list-filter') %></button>
+    <h1 class="page-title">Inbox</h1>
+    <span class="badge badge-blue"><%= h.num(counts.unread) %> unread</span>
+    <% if (counts.review) { %><a class="badge badge-amber" href="/inbox<%= h.qs({ status: 'review' }) %>"><%= h.num(counts.review) %> need review</a><% } %>
+  </div>
+  <div class="row gap-sm hide-sm">
+    <span class="kbd-hint"><kbd>j</kbd>/<kbd>k</kbd> navigate · <kbd>r</kbd> reply · <kbd>e</kbd> archive · <kbd>1</kbd>–<kbd>9</kbd> categorize</span>
+  </div>
+</div>
+
+<div class="inbox <%= detail ? 'has-thread' : '' %>" id="inbox">
+  <aside class="inbox-filters" id="inbox-filters" aria-label="Inbox filters">
+    <%- include('_filters', { filters, counts, options, categories, statusLabels }) %>
+  </aside>
+
+  <section class="inbox-list card" aria-label="Conversations">
+    <%- include('_list', { filters, list, selectedId, categories }) %>
+  </section>
+
+  <section class="inbox-thread card" id="thread-pane" aria-label="Conversation" aria-live="polite">
+    <% if (detail) { %>
+      <%- include('_thread', { ...detail, filters }) %>
+    <% } else { %>
+      <%- include('_empty_thread', {}) %>
+    <% } %>
+  </section>
+</div>

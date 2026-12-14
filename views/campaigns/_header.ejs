@@ -1,0 +1,102 @@
+<%
+  const tabs = [
+    ['overview', '', 'Overview', 'layout-dashboard'],
+    ['sequence', '/sequence', 'Sequence', 'git-branch'],
+    ['leads', '/leads', 'Leads', 'users'],
+    ['schedule', '/schedule', 'Schedule', 'calendar-clock'],
+    ['mailboxes', '/mailboxes', 'Mailboxes', 'mail'],
+    ['settings', '/settings', 'Settings', 'sliders-horizontal'],
+  ];
+  const base = '/campaigns/' + campaign.id;
+  const st = campaign.status;
+%>
+<div class="breadcrumb"><a href="/campaigns">Campaigns</a><%- h.icon('chevron-right', 'icon-xs') %><span class="truncate"><%= campaign.name %></span></div>
+<div class="page-header">
+  <div class="grow">
+    <div class="page-title">
+      <h1 class="truncate"><%= campaign.name %></h1>
+      <%- h.badge(st) %>
+    </div>
+    <p class="page-subtitle">
+      <%= owner ? 'Owner: ' + (owner.name || owner.email) : '' %>
+      <% if (campaign.launched_at) { %> · Launched <%= h.date(campaign.launched_at) %><% } %>
+      <% if (st === 'scheduled' && campaign.start_at) { %> · Starts <%= h.dateTime(campaign.start_at, settings.timezone) %> (<%= settings.timezone %>)<% } %>
+    </p>
+  </div>
+  <% if (canEdit) { %>
+  <div class="page-actions">
+    <% if (st === 'draft' || st === 'paused' && !campaign.launched_at) { %>
+      <a class="btn btn-primary" href="<%= base %>/launch"><%- h.icon('rocket') %>Review & launch</a>
+    <% } else if (st === 'paused') { %>
+      <form method="post" action="<%= base %>/resume" class="inline-form">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button class="btn btn-primary" type="submit"><%- h.icon('play') %>Resume</button>
+      </form>
+    <% } else if (st === 'active' || st === 'scheduled') { %>
+      <form method="post" action="<%= base %>/pause" class="inline-form">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button class="btn" type="submit"><%- h.icon('pause') %>Pause</button>
+      </form>
+    <% } else if (st === 'archived') { %>
+      <form method="post" action="<%= base %>/unarchive" class="inline-form">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button class="btn" type="submit"><%- h.icon('archive-restore') %>Restore</button>
+      </form>
+    <% } %>
+    <details class="dropdown">
+      <summary class="btn btn-icon" aria-label="More actions"><%- h.icon('ellipsis') %></summary>
+      <div class="dropdown-menu">
+        <form method="post" action="<%= base %>/duplicate">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="dropdown-item" type="submit"><%- h.icon('copy') %>Duplicate</button>
+        </form>
+        <a class="dropdown-item" href="<%= base %>/launch"><%- h.icon('list-checks') %>Launch checklist</a>
+        <% if (st !== 'archived') { %>
+        <form method="post" action="<%= base %>/archive" data-confirm="Archive this campaign? Sending stops and it moves to the Archived tab.">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="dropdown-item" type="submit"><%- h.icon('archive') %>Archive</button>
+        </form>
+        <% } %>
+        <div class="dropdown-divider"></div>
+        <button class="dropdown-item danger" type="button" data-open-modal="delete-campaign"><%- h.icon('trash-2') %>Delete…</button>
+      </div>
+    </details>
+  </div>
+  <% } %>
+</div>
+
+<nav class="tabs" aria-label="Campaign sections">
+  <% tabs.forEach(function (t) { %>
+    <a class="tab <%= tabKey === t[0] ? 'active' : '' %>" href="<%= base + t[1] %>" <%- tabKey === t[0] ? 'aria-current="page"' : '' %>>
+      <%- h.icon(t[3], 'icon-sm') %><%= t[2] %>
+      <% if (t[0] === 'leads') { %><span class="badge badge-gray"><%= h.num(leadCount) %></span><% } %>
+    </a>
+  <% }) %>
+</nav>
+
+<% if (canEdit) { %>
+<dialog class="modal" id="delete-campaign" aria-labelledby="delete-campaign-title">
+  <form method="post" action="<%= base %>/delete">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div class="modal-header">
+      <div class="modal-title" id="delete-campaign-title">Delete campaign</div>
+      <button class="btn btn-ghost btn-icon btn-sm" type="button" data-close-modal aria-label="Close"><%- h.icon('x') %></button>
+    </div>
+    <div class="modal-body">
+      <div class="alert alert-danger"><%- h.icon('triangle-alert') %><div>This permanently removes the campaign, its sequence and all <%= h.num(leadCount) %> enrollments. Queued emails are cancelled. Leads stay in your lead list.</div></div>
+      <div class="choice-cards mb-4">
+        <label class="choice-card"><input type="radio" name="mode" value="keep" checked><strong>Keep sending history</strong><span>Sent messages, events and report data are kept.</span></label>
+        <label class="choice-card"><input type="radio" name="mode" value="all"><strong>Delete everything</strong><span>Also delete sent messages, events and stats.</span></label>
+      </div>
+      <div class="field">
+        <label for="confirm_name">Type <strong><%= campaign.name %></strong> to confirm</label>
+        <input id="confirm_name" type="text" name="confirm_name" autocomplete="off" required>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" type="button" data-close-modal>Cancel</button>
+      <button class="btn btn-danger" type="submit"><%- h.icon('trash-2') %>Delete campaign</button>
+    </div>
+  </form>
+</dialog>
+<% } %>

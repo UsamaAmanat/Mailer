@@ -1,0 +1,36 @@
+<div class="card">
+  <div class="card-body">
+    <h1 class="auth-title">Set up your workspace</h1>
+    <p class="auth-sub">Create the owner account. You can invite teammates later.</p>
+    <% if (typeof error !== 'undefined' && error) { %>
+      <div class="alert alert-danger"><%- h.icon('circle-alert') %><div><%= error %></div></div>
+    <% } %>
+    <form method="post" action="/setup" novalidate>
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="field">
+        <label for="company_name">Company name</label>
+        <input id="company_name" type="text" name="company_name" value="<%= form.company_name || '' %>" placeholder="Acme Inc.">
+      </div>
+      <div class="field">
+        <label class="req" for="name">Your name</label>
+        <input id="name" type="text" name="name" value="<%= form.name || '' %>" required autofocus>
+      </div>
+      <div class="field">
+        <label class="req" for="email">Email</label>
+        <input id="email" type="email" name="email" value="<%= form.email || '' %>" autocomplete="username" required>
+      </div>
+      <div class="field">
+        <label class="req" for="password">Password</label>
+        <input id="password" type="password" name="password" autocomplete="new-password" minlength="10" required>
+        <span class="help">At least 10 characters.</span>
+      </div>
+      <div class="field">
+        <label for="timezone">Your timezone</label>
+        <input id="timezone" type="text" name="timezone" value="<%= form.timezone || 'UTC' %>" placeholder="e.g. Europe/London" data-detect-tz>
+        <span class="help">IANA name, used as the default for campaigns and reports.</span>
+      </div>
+      <button class="btn btn-primary btn-lg btn-block mt-2" type="submit">Create workspace</button>
+    </form>
+  </div>
+</div>
+<script src="/public/js/detect-tz.js"></script>

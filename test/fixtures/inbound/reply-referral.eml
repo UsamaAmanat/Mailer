@@ -1,0 +1,9 @@
+From: Jane Doe <__LEAD__>
+To: Sam Sender <__MAILBOX__>
+Subject: Re: __SUBJECT__
+Date: Mon, 14 Dec 2026 17:30:00 +0000
+Message-ID: <reply-ref-__RAND__@mail.acme.test>
+In-Reply-To: __MSGID__
+Content-Type: text/plain; charset=utf-8
+
+Hi Sam, I'm not the right person for this - you should reach out to mark@acme.test, he handles this.

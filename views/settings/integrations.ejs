@@ -1,0 +1,137 @@
+<%- include('_header', { heading: 'Webhooks & integrations', subtitle: 'Push events to Zapier, Make or your CRM, and receive meeting bookings from Cal.com / Calendly.' }) %>
+<div class="settings-layout">
+  <%- include('_nav') %>
+  <div class="stack">
+    <div class="card" id="meeting">
+      <div class="card-header">
+        <div>
+          <div class="card-title"><%- h.icon('calendar-check') %>Meeting booked webhook</div>
+          <div class="card-subtitle">When a lead books a meeting, their sequences stop automatically (FR-STOP-8).</div>
+        </div>
+        <%- meetingUrl ? h.badge('active', 'Enabled') : h.badge('pending', 'Not set up') %>
+      </div>
+      <div class="card-body">
+        <% if (meetingUrl) { %>
+          <div class="field">
+            <label>Webhook URL</label>
+            <div class="input-group">
+              <input class="input mono" id="meeting-url" type="text" readonly value="<%= meetingUrl %>">
+              <button class="btn" type="button" data-copy-target="#meeting-url"><%- h.icon('copy') %>Copy</button>
+            </div>
+            <span class="help">Cal.com: Settings → Developer → Webhooks (event “Booking created”). Calendly: webhook subscription for <code>invitee.created</code> (paid plan). Zapier/Make: POST JSON <code>{"email": "lead@company.com"}</code>.</span>
+          </div>
+          <div class="row">
+            <form method="post" action="/settings/integrations/meeting/regenerate" data-confirm="Generate a new URL? The old one stops working.">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <button class="btn btn-sm" type="submit"><%- h.icon('refresh-cw') %>Regenerate</button>
+            </form>
+            <form method="post" action="/settings/integrations/meeting/disable" data-confirm="Disable the meeting webhook?">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <button class="btn btn-sm btn-danger-soft" type="submit">Disable</button>
+            </form>
+          </div>
+        <% } else { %>
+          <form method="post" action="/settings/integrations/meeting/regenerate">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <button class="btn btn-primary" type="submit"><%- h.icon('link') %>Generate webhook URL</button>
+          </form>
+        <% } %>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title"><%- h.icon('webhook') %>Outgoing webhooks</div>
+          <div class="card-subtitle">Signed with HMAC-SHA256 in the <code>X-Mailer-Signature</code> header.</div>
+        </div>
+        <button class="btn btn-primary btn-sm" type="button" data-open-modal="webhook-new"><%- h.icon('plus') %>Add webhook</button>
+      </div>
+      <% if (hooks.length) { %>
+        <div class="list">
+          <% hooks.forEach(function (w) { const ok = w.last_status && /^2/.test(w.last_status); %>
+            <div class="list-item" style="align-items:flex-start">
+              <span class="status-dot <%= !w.is_active ? '' : !w.last_status ? 'blue' : ok ? 'green' : 'red' %>" style="margin-top:6px"></span>
+              <div class="grow" style="min-width:0">
+                <div class="row-between">
+                  <span class="semibold truncate"><%= w.name || w.url %></span>
+                  <span class="row gap-xs">
+                    <% if (!w.is_active) { %><span class="badge badge-gray">Disabled</span><% } %>
+                    <% if (w.last_status) { %><span class="badge badge-<%= ok ? 'green' : 'red' %>" title="<%= w.last_error || '' %>"><%= w.last_status %></span><% } %>
+                  </span>
+                </div>
+                <div class="cell-sub mono truncate"><%= w.url %></div>
+                <div class="row row-wrap gap-xs mt-1">
+                  <% w.events.forEach(function (e) { %><span class="chip mono"><%= e %></span><% }) %>
+                </div>
+                <div class="small subtle mt-1">
+                  <%= w.last_called_at ? 'Last delivery ' + h.timeAgo(w.last_called_at) : 'Never delivered' %><%= w.last_error ? ' · ' + w.last_error : '' %>
+                </div>
+              </div>
+              <details class="dropdown">
+                <summary class="btn btn-ghost btn-icon btn-sm" aria-label="Webhook actions"><%- h.icon('ellipsis') %></summary>
+                <div class="dropdown-menu">
+                  <form method="post" action="/settings/webhooks/<%= w.id %>/test"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="dropdown-item" type="submit"><%- h.icon('send') %>Send test ping</button></form>
+                  <button class="dropdown-item" type="button" data-open-modal="webhook-<%= w.id %>"><%- h.icon('pencil') %>Edit</button>
+                  <button class="dropdown-item" type="button" data-copy="<%= w.secret || '' %>"><%- h.icon('copy') %>Copy signing secret</button>
+                  <form method="post" action="/settings/webhooks/<%= w.id %>/rotate" data-confirm="Rotate the signing secret?"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="dropdown-item" type="submit"><%- h.icon('refresh-cw') %>Rotate secret</button></form>
+                  <div class="dropdown-divider"></div>
+                  <form method="post" action="/settings/webhooks/<%= w.id %>/delete" data-confirm="Delete this webhook?"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="dropdown-item danger" type="submit"><%- h.icon('trash-2') %>Delete</button></form>
+                </div>
+              </details>
+            </div>
+
+            <dialog class="modal" id="webhook-<%= w.id %>">
+              <form method="post" action="/settings/webhooks/<%= w.id %>/update">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                <div class="modal-header"><div class="modal-title">Edit webhook</div><button class="btn btn-ghost btn-icon btn-sm" type="button" data-close-modal aria-label="Close"><%- h.icon('x') %></button></div>
+                <div class="modal-body">
+                  <div class="field"><label>Name</label><input type="text" name="name" value="<%= w.name || '' %>" maxlength="120"></div>
+                  <div class="field"><label class="req">URL</label><input type="url" name="url" value="<%= w.url %>" required></div>
+                  <div class="field"><label>Events</label>
+                    <div class="col">
+                      <% events.forEach(function (e) { %><label class="check"><input type="checkbox" name="events" value="<%= e[0] %>" <%= w.events.includes(e[0]) ? 'checked' : '' %>><span><code><%= e[0] %></code> <span class="subtle small"><%= e[1] %></span></span></label><% }) %>
+                    </div>
+                  </div>
+                  <label class="switch"><input type="checkbox" name="is_active" <%= w.is_active ? 'checked' : '' %>><span class="track"></span><span>Active</span></label>
+                </div>
+                <div class="modal-footer"><button class="btn" type="button" data-close-modal>Cancel</button><button class="btn btn-primary" type="submit">Save</button></div>
+              </form>
+            </dialog>
+          <% }) %>
+        </div>
+      <% } else { %>
+        <div class="card-body"><%- include('../partials/empty', { icon: 'webhook', title: 'No webhooks yet', text: 'Send reply and meeting events to Zapier, Make, n8n or your CRM — free.' }) %></div>
+      <% } %>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><div class="card-title"><%- h.icon('code') %>Verifying signatures</div></div>
+      <div class="card-body">
+        <div class="code-box"><pre id="verify-snippet">const crypto = require('crypto');
+const expected = 'sha256=' + crypto.createHmac('sha256', SECRET).update(rawBody).digest('hex');
+const valid = crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(req.headers['x-mailer-signature']));</pre>
+          <button class="btn btn-ghost btn-icon btn-sm" type="button" data-copy-target="#verify-snippet" aria-label="Copy snippet"><%- h.icon('copy') %></button>
+        </div>
+        <p class="small muted mt-2 mb-0">Payload: <code>{"event": "reply.received", "ts": 1765500000000, "data": {...}}</code>. Non-2xx responses are retried up to 5 times with backoff.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<dialog class="modal" id="webhook-new">
+  <form method="post" action="/settings/webhooks">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div class="modal-header"><div class="modal-title">Add webhook</div><button class="btn btn-ghost btn-icon btn-sm" type="button" data-close-modal aria-label="Close"><%- h.icon('x') %></button></div>
+    <div class="modal-body">
+      <div class="field"><label for="wh-name">Name</label><input id="wh-name" type="text" name="name" placeholder="e.g. HubSpot via Zapier" maxlength="120"></div>
+      <div class="field"><label class="req" for="wh-url">URL</label><input id="wh-url" type="url" name="url" placeholder="https://hooks.zapier.com/..." required></div>
+      <div class="field"><label>Events</label>
+        <div class="col">
+          <% events.forEach(function (e, i) { %><label class="check"><input type="checkbox" name="events" value="<%= e[0] %>" <%= i === 0 ? 'checked' : '' %>><span><code><%= e[0] %></code> <span class="subtle small"><%= e[1] %></span></span></label><% }) %>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer"><button class="btn" type="button" data-close-modal>Cancel</button><button class="btn btn-primary" type="submit">Add webhook</button></div>
+  </form>
+</dialog>

@@ -1,0 +1,68 @@
+<%# Preview modal body (htmx partial). %>
+<div class="preview-grid">
+  <form class="preview-controls" hx-get="/campaigns/<%= campaign.id %>/preview" hx-target="#preview-body" hx-trigger="change, submit">
+    <input type="hidden" name="node" value="<%= node.id %>">
+    <div class="field">
+      <label for="pv-variant">Variant</label>
+      <select id="pv-variant" name="variant">
+        <% variants.forEach(function (v) { %><option value="<%= v.id %>" <%= variant && Number(variant.id) === Number(v.id) ? 'selected' : '' %>>Variant <%= v.label %><%= v.is_active ? '' : ' (inactive)' %></option><% }) %>
+      </select>
+    </div>
+    <div class="field">
+      <label for="pv-lead">Enrolled lead</label>
+      <select id="pv-lead" name="lead">
+        <% if (!enrolled.length) { %><option value="">Sample lead (no leads enrolled)</option><% } %>
+        <% enrolled.forEach(function (e) { %><option value="<%= e.id %>" <%= Number(lead.id) === Number(e.id) ? 'selected' : '' %>><%= e.email %></option><% }) %>
+      </select>
+    </div>
+    <div class="field">
+      <label for="pv-email">…or any lead by email</label>
+      <div class="input-group">
+        <input class="input" id="pv-email" type="email" name="email" placeholder="lead@company.com">
+        <button class="btn" type="submit" aria-label="Load lead"><%- h.icon('search', 'icon-sm') %></button>
+      </div>
+    </div>
+    <dl class="kv small">
+      <dt>Step</dt><dd><%= cfg.step_number %> · <%= cfg.body_format === 'html' ? 'HTML' : 'Plain text' %></dd>
+      <dt>Lead timezone</dt><dd><%= lead.timezone || '—' %></dd>
+      <dt>Tracking</dt><dd><%= out.format === 'html' ? 'Applied when sent' : 'Not possible in plain text' %></dd>
+    </dl>
+  </form>
+
+  <div class="col gap-lg" style="min-width:0">
+    <% if (out.missing.length) { %>
+      <div class="alert alert-warning mb-0">
+        <%- h.icon('triangle-alert', 'icon-sm') %>
+        <div><div class="alert-title">Missing variables for this lead</div>
+          <%= out.missing.map(function (k) { return '{{' + k + '}}'; }).join(', ') %> — add a fallback like <code>{{<%= out.missing[0] %> | "…"}}</code> or fix the lead data.</div>
+      </div>
+    <% } %>
+    <div class="email-preview">
+      <div class="email-preview-head">
+        <div class="row-between row-wrap">
+          <span><span class="subtle">From</span> <%= mailbox.display_name ? mailbox.display_name + ' <' + mailbox.email + '>' : mailbox.email %></span>
+          <span><span class="subtle">To</span> <%= lead.email %></span>
+        </div>
+        <div class="subj"><%= out.subject || '(no subject)' %></div>
+      </div>
+      <iframe class="preview-frame" title="Email body preview" sandbox loading="lazy"
+              src="/campaigns/<%= campaign.id %>/preview/frame?<%= frameQs %>"></iframe>
+    </div>
+
+    <% if (canEdit) { %>
+    <form class="test-send" hx-post="/campaigns/<%= campaign.id %>/test-send" hx-target="#test-send-result" hx-swap="innerHTML">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="node" value="<%= node.id %>">
+      <input type="hidden" name="variant" value="<%= variant ? variant.id : '' %>">
+      <input type="hidden" name="lead" value="<%= lead.id || '' %>">
+      <label class="label" for="ts-to">Send a test of this email</label>
+      <div class="row row-wrap mt-1">
+        <input class="input grow" id="ts-to" type="email" name="to" value="<%= user.email %>" required style="max-width:320px">
+        <button class="btn btn-primary" type="submit"><span class="btn-spinner"></span><%- h.icon('send', 'icon-sm') %>Send test</button>
+      </div>
+      <p class="help mt-1">Test sends use the campaign's mailbox and are excluded from stats.</p>
+      <div id="test-send-result" class="mt-2" aria-live="polite"></div>
+    </form>
+    <% } %>
+  </div>
+</div>

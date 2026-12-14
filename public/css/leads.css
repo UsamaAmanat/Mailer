@@ -1,0 +1,63 @@
+/* Leads, imports & suppression list — module styles (builds on app.css tokens). */
+
+/* ---- import wizard stepper */
+.stepper { display: flex; align-items: center; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
+.stepper .step { display: flex; align-items: center; gap: 8px; color: var(--text-3); font-weight: 550; font-size: 13px; }
+.stepper .step-num { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 650; background: var(--surface-3); color: var(--text-2); }
+.stepper .step.done .step-num { background: var(--green-soft); color: var(--green-text); }
+.stepper .step.current { color: var(--text); }
+.stepper .step.current .step-num { background: var(--primary); color: var(--on-primary); box-shadow: 0 0 0 4px var(--ring); }
+.stepper .step-sep { width: 28px; height: 2px; border-radius: 2px; background: var(--border); }
+
+/* ---- source picker */
+.source-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.source-cards .choice-card { padding: 16px 16px 16px 44px; }
+.source-cards .choice-card .icon { color: var(--primary); margin-bottom: 4px; }
+
+/* ---- column mapping table */
+.map-table td { vertical-align: top; }
+.map-table .map-header { font-weight: 600; color: var(--text); word-break: break-word; }
+.map-table .map-samples { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; max-width: 460px; }
+.map-table .map-sample { font-size: 12px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 1px 7px; color: var(--text-2); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-table .map-sample.empty { font-style: italic; color: var(--text-3); }
+.map-table .map-arrow { color: var(--text-3); padding-top: 18px; }
+.map-table .map-dest { min-width: 240px; }
+.map-table .map-dest .select { margin-bottom: 6px; }
+.map-table tr.is-ignored .map-header { color: var(--text-3); text-decoration: line-through; }
+.map-table tr.is-email td:first-child { box-shadow: inset 3px 0 0 var(--primary); }
+.map-key { font-family: var(--mono); font-size: 12.5px !important; }
+.map-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--text-2); }
+.map-legend span { display: inline-flex; align-items: center; gap: 6px; }
+
+/* ---- progress block */
+.import-progress { display: flex; align-items: center; gap: 16px; }
+.import-progress .progress { flex: 1; }
+.import-progress .spin { width: 20px; height: 20px; border: 2.5px solid var(--primary-soft); border-top-color: var(--primary); border-radius: 50%; animation: spin 0.8s linear infinite; flex: none; }
+
+/* ---- lead detail */
+.lead-hero { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.lead-hero .avatar { width: 56px; height: 56px; font-size: 19px; }
+.lead-hero h1 { font-size: 21px; }
+.lead-meta { display: flex; gap: 14px; flex-wrap: wrap; color: var(--text-2); font-size: 13px; margin-top: 4px; }
+.lead-meta span { display: inline-flex; align-items: center; gap: 5px; }
+.tag-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag-list form { display: inline; margin: 0; }
+.field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+@media (max-width: 760px) { .field-grid { grid-template-columns: 1fr; } }
+.field-kind { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-3); }
+.timeline-body { margin-top: 3px; font-size: 13px; color: var(--text-2); white-space: pre-wrap; word-break: break-word; max-height: 7.5em; overflow: hidden; }
+.timeline-item a.timeline-title { color: var(--text); }
+.timeline-item a.timeline-title:hover { color: var(--primary); }
+
+/* ---- lead list */
+.lead-cell { display: flex; align-items: center; gap: 10px; min-width: 220px; }
+.lead-cell .avatar { width: 30px; height: 30px; font-size: 11px; }
+.filter-chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--surface-2); font-size: 12.5px; }
+.bulk-bar .select, .bulk-bar .input { height: 32px; font-size: 13px; width: auto; min-width: 160px; }
+.bulk-bar form { display: contents; }
+th .sort-ind { opacity: 0.6; }
+
+/* ---- summary tiles */
+.summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.summary-grid .stat { padding: 14px 16px; }
+.summary-grid .stat-value { font-size: 22px; }

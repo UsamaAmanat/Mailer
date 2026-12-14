@@ -1,0 +1,136 @@
+<%
+  const sortLink = (key) => {
+    const dir = f.sort === key && f.dir === 'asc' ? 'desc' : 'asc';
+    return '/leads' + h.qs(query, { sort: key, dir, page: '' });
+  };
+  const sortInd = (key) => f.sort === key ? h.icon(f.dir === 'asc' ? 'arrow-up' : 'arrow-down', 'icon-xs sort-ind') : '';
+  const filterKeys = { q: f.q, tag: f.tag, status: f.status, validation: f.validation, campaign: f.campaign || '', owner: f.owner || '' };
+%>
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Leads</h1>
+    <p class="page-subtitle"><%= h.plural(p.total, 'lead') %><%= hasFilters ? ' match your filters' : ' in your workspace' %></p>
+  </div>
+  <div class="page-actions">
+    <a class="btn" href="/leads/export<%= h.qs(filterKeys) %>"><%- h.icon('download') %>Export CSV</a>
+    <% if (canWrite) { %>
+      <a class="btn" href="/imports/new"><%- h.icon('file-up') %>Import</a>
+      <a class="btn btn-primary" href="/leads/new"><%- h.icon('user-plus') %>Add lead</a>
+    <% } %>
+  </div>
+</div>
+
+<div class="card">
+  <form class="toolbar" method="get" action="/leads" role="search">
+    <div class="search">
+      <%- h.icon('search') %>
+      <input class="input" type="search" name="q" value="<%= f.q %>" placeholder="Search email, name or company" aria-label="Search leads">
+    </div>
+    <select class="select select-sm" name="tag" data-autosubmit aria-label="Tag">
+      <option value="">All tags</option>
+      <% allTags.forEach(function (t) { %><option value="<%= t %>" <%= f.tag === t ? 'selected' : '' %>><%= t %></option><% }) %>
+    </select>
+    <select class="select select-sm" name="status" data-autosubmit aria-label="Status">
+      <option value="">Any status</option>
+      <% ['active', 'bounced', 'unsubscribed', 'suppressed'].forEach(function (s) { %><option value="<%= s %>" <%= f.status === s ? 'selected' : '' %>><%= h.label(s) %></option><% }) %>
+    </select>
+    <select class="select select-sm" name="validation" data-autosubmit aria-label="Validation">
+      <option value="">Any validation</option>
+      <% ['valid', 'risky', 'invalid', 'unknown'].forEach(function (s) { %><option value="<%= s %>" <%= f.validation === s ? 'selected' : '' %>><%= h.label(s) %></option><% }) %>
+    </select>
+    <select class="select select-sm" name="campaign" data-autosubmit aria-label="Campaign">
+      <option value="">Any campaign</option>
+      <% filterCampaigns.forEach(function (c) { %><option value="<%= c.id %>" <%= Number(f.campaign) === Number(c.id) ? 'selected' : '' %>><%= h.truncate(c.name, 40) %></option><% }) %>
+    </select>
+    <% if (owners.length) { %>
+    <select class="select select-sm" name="owner" data-autosubmit aria-label="Owner">
+      <option value="">Any owner</option>
+      <% owners.forEach(function (u) { %><option value="<%= u.id %>" <%= Number(f.owner) === Number(u.id) ? 'selected' : '' %>><%= u.name || u.email %></option><% }) %>
+    </select>
+    <% } %>
+    <input type="hidden" name="sort" value="<%= f.sort %>"><input type="hidden" name="dir" value="<%= f.dir %>">
+    <button class="btn btn-sm" type="submit"><%- h.icon('filter') %>Filter</button>
+    <% if (hasFilters) { %><a class="btn btn-ghost btn-sm" href="/leads"><%- h.icon('x') %>Clear</a><% } %>
+  </form>
+
+  <% if (canWrite) { %>
+  <div class="bulk-bar" data-bulk-for="ids">
+    <form id="bulk-form" method="post" action="/leads/bulk" data-confirm="Apply this action to the selected leads?">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <% Object.entries(filterKeys).forEach(function ([k, v]) { %><input type="hidden" name="<%= k %>" value="<%= v %>"><% }) %>
+      <span><span data-bulk-count>0</span> selected</span>
+      <select class="select select-sm" name="action" aria-label="Bulk action" required>
+        <option value="enroll">Add to campaign</option>
+        <option value="tag_add">Add tag</option>
+        <option value="tag_remove">Remove tag</option>
+        <option value="validate">Validate emails</option>
+        <option value="export">Export CSV</option>
+        <option value="suppress">Suppress (never email)</option>
+        <option value="delete">Delete</option>
+      </select>
+      <select class="select select-sm" name="campaign_id" data-show-when="action=enroll" aria-label="Campaign">
+        <% campaigns.forEach(function (c) { %><option value="<%= c.id %>"><%= h.truncate(c.name, 40) %> (<%= h.label(c.status) %>)</option><% }) %>
+        <% if (!campaigns.length) { %><option value="">No campaigns yet</option><% } %>
+      </select>
+      <input class="input input-sm" type="text" name="tag" placeholder="Tag name" data-show-when="action=tag_add,tag_remove" aria-label="Tag" hidden>
+      <% if (p.total > p.rows.length) { %>
+        <label class="check small"><input type="checkbox" name="scope" value="filtered"><span>All <%= h.num(p.total) %> matching</span></label>
+      <% } %>
+      <button class="btn btn-primary btn-sm" type="submit">Apply</button>
+    </form>
+  </div>
+  <% } %>
+
+  <% if (!p.rows.length) { %>
+    <% if (hasFilters) { %>
+      <%- include('../partials/empty', { icon: 'search-x', title: 'No leads match', text: 'Try a different search or clear the filters.', action: { href: '/leads', label: 'Clear filters', icon: 'x' } }) %>
+    <% } else { %>
+      <%- include('../partials/empty', { icon: 'users', title: 'No leads yet', text: 'Import a CSV, Excel file or Google Sheet with your leads and their email content, or add one manually.', action: canWrite ? { href: '/imports/new', label: 'Import leads', icon: 'file-up' } : null }) %>
+    <% } %>
+  <% } else { %>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <% if (canWrite) { %><th class="w-1"><input type="checkbox" class="cb" data-check-all="ids" aria-label="Select all on this page"></th><% } %>
+          <th><a href="<%= sortLink('email') %>">Lead <%- sortInd('email') %></a></th>
+          <th><a href="<%= sortLink('company') %>">Company <%- sortInd('company') %></a></th>
+          <th class="hide-sm">Tags</th>
+          <th><a href="<%= sortLink('status') %>">Status <%- sortInd('status') %></a></th>
+          <th class="hide-sm"><a href="<%= sortLink('validation') %>">Email check <%- sortInd('validation') %></a></th>
+          <th class="num hide-sm">Campaigns</th>
+          <th class="hide-sm"><a href="<%= sortLink('created') %>">Added <%- sortInd('created') %></a></th>
+        </tr>
+      </thead>
+      <tbody>
+        <% p.rows.forEach(function (l) { const name = [l.first_name, l.last_name].filter(Boolean).join(' '); const lt = tags.get(Number(l.id)) || []; %>
+        <tr data-href="/leads/<%= l.id %>">
+          <% if (canWrite) { %><td><input type="checkbox" class="cb" name="ids" value="<%= l.id %>" form="bulk-form" aria-label="Select <%= l.email %>"></td><% } %>
+          <td>
+            <div class="lead-cell">
+              <span class="avatar"><%= h.initials(name, l.email) %></span>
+              <div class="grow">
+                <a class="table-link" href="/leads/<%= l.id %>"><%= name || l.email %></a>
+                <% if (name) { %><span class="cell-sub"><%= l.email %></span><% } %>
+              </div>
+            </div>
+          </td>
+          <td><%= l.company || '—' %><% if (l.title) { %><span class="cell-sub"><%= l.title %></span><% } %></td>
+          <td class="hide-sm">
+            <div class="tag-list">
+              <% lt.slice(0, 3).forEach(function (t) { %><span class="chip"><%= t %></span><% }) %>
+              <% if (lt.length > 3) { %><span class="chip">+<%= lt.length - 3 %></span><% } %>
+            </div>
+          </td>
+          <td><%- l.global_status === 'active' ? h.badge('active', 'Active') : h.badge(l.global_status === 'suppressed' ? 'stopped' : l.global_status, h.label(l.global_status)) %></td>
+          <td class="hide-sm"><%- h.badge(l.validation_status) %></td>
+          <td class="num hide-sm"><%= h.num(l.campaign_count) %></td>
+          <td class="hide-sm nowrap subtle"><%= h.date(l.created_at) %></td>
+        </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+  <%- include('../partials/pagination', { p, query, base: '/leads' }) %>
+  <% } %>
+</div>

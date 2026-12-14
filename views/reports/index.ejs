@@ -1,0 +1,301 @@
+<%
+  const t = report.totals;
+  const d = report.data;
+  const pc = (v) => (v === null || v === undefined ? '—' : (v * 100).toFixed(1) + '%');
+  const rateCell = (v) => '<span class="rate-cell">' + pc(v) + '<span class="bar"><span style="width:' + Math.min(100, Math.round((v || 0) * 100 * 2)) + '%"></span></span></span>';
+  const exportHref = '/reports/export.csv' + h.qs(query, { tab: f.tab });
+  const defTip = (name) => { const x = definitions.find((dd) => dd[0] === name); return x ? x[1] : ''; };
+  const th = (name, label, cls) => '<th class="' + (cls || 'num') + '"><span class="metric-head" title="' + h.esc(defTip(name)) + '">' + h.esc(label || name) + '</span></th>';
+%>
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Reports</h1>
+    <p class="page-subtitle"><%= f.range.label %> · <%= f.range.preset === 'all' ? 'all recorded activity' : f.range.from + ' → ' + f.range.to %> (UTC days)</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn" href="<%= exportHref %>"><%- h.icon('download') %>Export CSV</a>
+    <% if (f.campaignId) { %>
+      <a class="btn" href="/reports/campaigns/<%= f.campaignId %>/leads.csv"><%- h.icon('users') %>Lead activity CSV</a>
+    <% } %>
+  </div>
+</div>
+
+<div class="card mb-4">
+  <form method="get" action="/reports" class="filter-bar">
+    <input type="hidden" name="tab" value="<%= f.tab %>">
+    <div class="field">
+      <label for="f-range">Date range</label>
+      <select id="f-range" name="range" data-autosubmit>
+        <% presets.forEach(function (p) { %><option value="<%= p.key %>" <%= f.range.preset === p.key ? 'selected' : '' %>><%= p.label %></option><% }) %>
+      </select>
+    </div>
+    <div class="field" data-show-when="range=custom">
+      <label for="f-from">From</label>
+      <input id="f-from" type="date" name="from" value="<%= f.range.preset === 'custom' ? f.range.from : '' %>">
+    </div>
+    <div class="field" data-show-when="range=custom">
+      <label for="f-to">To</label>
+      <input id="f-to" type="date" name="to" value="<%= f.range.preset === 'custom' ? f.range.to : '' %>">
+    </div>
+    <div class="field">
+      <label for="f-campaign">Campaign</label>
+      <select id="f-campaign" name="campaign_id" data-autosubmit>
+        <option value="">All campaigns</option>
+        <% options.campaigns.forEach(function (c) { %><option value="<%= c.id %>" <%= f.campaignId === Number(c.id) ? 'selected' : '' %>><%= c.name %></option><% }) %>
+      </select>
+    </div>
+    <% if (options.variants.length) { %>
+    <div class="field">
+      <label for="f-variant">Variant</label>
+      <select id="f-variant" name="variant_id" data-autosubmit>
+        <option value="">All variants</option>
+        <% options.variants.forEach(function (v) { %><option value="<%= v.id %>" <%= f.variantId === Number(v.id) ? 'selected' : '' %>><%= v.label %></option><% }) %>
+      </select>
+    </div>
+    <% } %>
+    <div class="field">
+      <label for="f-mailbox">Mailbox</label>
+      <select id="f-mailbox" name="mailbox_id" data-autosubmit>
+        <option value="">All mailboxes</option>
+        <% options.mailboxes.forEach(function (m) { %><option value="<%= m.id %>" <%= f.mailboxId === Number(m.id) ? 'selected' : '' %>><%= m.email %></option><% }) %>
+      </select>
+    </div>
+    <% if (options.users.length) { %>
+    <div class="field">
+      <label for="f-user">Team member</label>
+      <select id="f-user" name="user_id" data-autosubmit>
+        <option value="">Everyone</option>
+        <% options.users.forEach(function (u) { %><option value="<%= u.id %>" <%= f.userId === Number(u.id) ? 'selected' : '' %>><%= u.name || u.email %></option><% }) %>
+      </select>
+    </div>
+    <% } %>
+    <button class="btn" type="submit"><%- h.icon('funnel') %>Apply</button>
+    <% if (f.campaignId || f.mailboxId || f.userId || f.range.preset !== '30d') { %>
+      <a class="btn btn-ghost" href="/reports?tab=<%= f.tab %>">Reset</a>
+    <% } %>
+  </form>
+</div>
+
+<div class="kpi-grid mb-4">
+  <div class="stat" title="<%= defTip('Sent') %>"><div class="stat-label">Sent</div><div class="stat-value"><%= h.num(t.sent) %></div><div class="stat-sub"><%= h.num(t.delivered) %> delivered</div></div>
+  <div class="stat" title="<%= defTip('Bounce rate') %>"><div class="stat-label">Bounce rate</div><div class="stat-value <%= t.sent && t.bounced / t.sent > 0.03 ? 'text-red' : '' %>"><%= h.pct(t.bounced, t.sent) %></div><div class="stat-sub"><%= h.num(t.bounced) %> bounced</div></div>
+  <div class="stat" title="<%= defTip('Open rate') %>"><div class="stat-label">Open rate</div><div class="stat-value"><%= h.pct(t.opens, t.delivered) %></div><div class="stat-sub"><%= h.num(t.opens) %> human · <%= h.num(t.opens_proxy) %> proxy</div></div>
+  <div class="stat" title="<%= defTip('Click rate') %>"><div class="stat-label">Click rate</div><div class="stat-value"><%= h.pct(t.clicks, t.delivered) %></div><div class="stat-sub"><%= h.num(t.clicks) %> clicks</div></div>
+  <div class="stat" title="<%= defTip('Reply rate') %>"><div class="stat-label">Replies</div><div class="stat-value"><%= h.num(t.replies) %></div><div class="stat-sub"><%= h.pct(t.replies, t.delivered) %> of delivered</div></div>
+  <div class="stat" title="<%= defTip('Positive reply rate') %>"><div class="stat-label">Positive</div><div class="stat-value text-green"><%= h.num(t.positive) %></div><div class="stat-sub"><%= h.num(t.meetings) %> meetings · <%= h.num(t.unsubscribes) %> unsubs</div></div>
+</div>
+
+<nav class="tabs" aria-label="Report sections">
+  <% tabs.forEach(function (tb) { %>
+    <a class="tab <%= f.tab === tb.key ? 'active' : '' %>" href="/reports<%= h.qs(query, { tab: tb.key }) %>"><%- h.icon(tb.icon, 'icon-sm') %><%= tb.label %></a>
+  <% }) %>
+</nav>
+
+<% if (f.tab === 'campaigns') { %>
+  <% if (d.funnel) { const fn = d.funnel; const steps = [['Enrolled', fn.enrolled], ['Contacted', fn.contacted], ['Opened', fn.opened], ['Clicked', fn.clicked], ['Replied', fn.replied], ['Interested', fn.interested], ['Meeting', fn.meetings]]; %>
+    <div class="card mb-4">
+      <div class="card-header"><div><div class="card-title"><%- h.icon('funnel') %>Funnel</div><div class="card-subtitle">All-time, live for the selected campaign</div></div></div>
+      <div class="card-body funnel">
+        <% steps.forEach(function (s) { %>
+          <div class="funnel-row">
+            <span class="semibold"><%= s[0] %></span>
+            <span class="funnel-bar"><span style="width:<%= fn.enrolled ? Math.max(1, Math.round(s[1] / fn.enrolled * 100)) : 0 %>%"></span></span>
+            <span class="text-right"><strong><%= h.num(s[1]) %></strong> <span class="subtle small"><%= h.pct(s[1], fn.enrolled, 0) %></span></span>
+          </div>
+        <% }) %>
+      </div>
+    </div>
+  <% } %>
+  <div class="card">
+    <% if (d.list.length) { %>
+      <% if (d.list.length > 1) { %>
+        <div class="card-body"><div class="chart-box sm"><canvas data-chart data-chart-src="#chart-campaigns" role="img" aria-label="Sent and replies per campaign"></canvas></div></div>
+        <script type="application/json" id="chart-campaigns"><%- h.json(d.chart) %></script>
+      <% } %>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr>
+            <th>Campaign</th><th>Status</th>
+            <th class="num"><span class="metric-head" title="Leads whose first email was sent in this period.">Contacted</span></th>
+            <%- th('Sent') %><%- th('Bounce rate', 'Bounce') %><%- th('Open rate', 'Opens') %><%- th('Click rate', 'Clicks') %>
+            <%- th('Reply rate', 'Replies') %><%- th('Reply rate', 'Reply rate') %><%- th('Positive reply rate', 'Positive') %><%- th('Meetings') %><%- th('Unsubscribe rate', 'Unsubs') %>
+            <th class="w-1"></th>
+          </tr></thead>
+          <tbody>
+            <% d.list.forEach(function (c) { %>
+              <tr>
+                <td><a class="table-link" href="/campaigns/<%= c.id %>"><%= c.name %></a></td>
+                <td><%- h.badge(c.status) %></td>
+                <td class="num"><%= h.num(c.contacted) %></td>
+                <td class="num"><%= h.num(c.t.sent) %></td>
+                <td class="num <%= c.r.bounceRate > 0.03 ? 'text-red' : '' %>"><%= pc(c.r.bounceRate) %></td>
+                <td class="num"><%= h.num(c.t.opens) %> <span class="subtle small"><%= pc(c.r.openRate) %></span></td>
+                <td class="num"><%= h.num(c.t.clicks) %> <span class="subtle small"><%= pc(c.r.clickRate) %></span></td>
+                <td class="num"><%= h.num(c.t.replies) %></td>
+                <td class="num"><%- rateCell(c.r.replyRate) %></td>
+                <td class="num text-green"><%= h.num(c.t.positive) %></td>
+                <td class="num"><%= h.num(c.t.meetings) %></td>
+                <td class="num"><%= h.num(c.t.unsubscribes) %></td>
+                <td class="w-1"><a class="btn btn-ghost btn-xs" href="/reports<%= h.qs(query, { campaign_id: c.id, tab: 'steps' }) %>" title="Steps & variants"><%- h.icon('list-checks', 'icon-xs') %></a></td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    <% } else { %>
+      <div class="card-body"><%- include('../partials/empty', { icon: 'chart-column', title: 'No campaign activity in this period', text: 'Try a wider date range, or launch a campaign to start collecting data.' }) %></div>
+    <% } %>
+  </div>
+
+<% } else if (f.tab === 'steps') { %>
+  <% if (d.nodes.length) { %>
+    <% d.nodes.forEach(function (n) {
+      const sig = n.significance;
+      const conf = sig ? sig.confidence : 0;
+      const sigBadge = !sig ? '' : conf >= 0.95 ? h.badge('active', 'Significant (' + Math.round(conf * 100) + '%)') : conf >= 0.9 ? h.badge('scheduled', 'Likely (' + Math.round(conf * 100) + '%)') : h.badge('pending', 'Not significant yet (' + Math.round(conf * 100) + '%)');
+    %>
+      <div class="card mb-4">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Step <%= n.step || '?' %><%= n.name ? ' · ' + n.name : '' %></div>
+            <div class="card-subtitle"><a href="/campaigns/<%= n.campaign_id %>"><%= n.campaign_name %></a> · <%= n.variants.length %> variant<%= n.variants.length === 1 ? '' : 's' %></div>
+          </div>
+          <span title="Two-proportion z-test on reply rate between the top two variants"><%- sigBadge %></span>
+        </div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr>
+              <th class="w-1">Variant</th><th>Subject</th><%- th('Sent') %><%- th('Delivered') %><%- th('Open rate', 'Open rate') %><%- th('Click rate', 'Click rate') %>
+              <%- th('Reply rate', 'Replies') %><%- th('Reply rate', 'Reply rate') %><%- th('Positive reply rate', 'Positive') %><%- th('Bounce rate', 'Bounces') %><%- th('Unsubscribe rate', 'Unsubs') %>
+            </tr></thead>
+            <tbody>
+              <% n.variants.forEach(function (v) { const lead = sig && sig.leader === v.id; %>
+                <tr class="<%= v.is_winner || (lead && conf >= 0.95) ? 'winner-row' : '' %>">
+                  <td class="w-1"><span class="badge badge-<%= v.is_winner ? 'green' : 'gray' %>"><%= v.label %></span>
+                    <% if (v.is_winner) { %><span class="badge badge-green badge-sm">Winner</span><% } else if (lead) { %><span class="badge badge-blue badge-sm">Leading</span><% } %>
+                    <% if (v.is_active === 0) { %><span class="badge badge-gray badge-sm">Paused</span><% } %>
+                  </td>
+                  <td class="truncate" style="max-width:320px" title="<%= v.subject %>"><%= v.subject || '(same thread)' %></td>
+                  <td class="num"><%= h.num(v.t.sent) %></td>
+                  <td class="num"><%= h.num(v.t.delivered) %></td>
+                  <td class="num"><%= pc(v.r.openRate) %></td>
+                  <td class="num"><%= pc(v.r.clickRate) %></td>
+                  <td class="num"><%= h.num(v.t.replies) %></td>
+                  <td class="num"><%- rateCell(v.r.replyRate) %></td>
+                  <td class="num text-green"><%= h.num(v.t.positive) %></td>
+                  <td class="num"><%= h.num(v.t.bounced) %></td>
+                  <td class="num"><%= h.num(v.t.unsubscribes) %></td>
+                </tr>
+              <% }) %>
+              <tr class="node-head">
+                <td colspan="2">Step total</td>
+                <td class="num"><%= h.num(n.total.sent) %></td><td class="num"><%= h.num(n.total.delivered) %></td>
+                <td class="num"><%= pc(n.total.r.openRate) %></td><td class="num"><%= pc(n.total.r.clickRate) %></td>
+                <td class="num"><%= h.num(n.total.replies) %></td><td class="num"><%= pc(n.total.r.replyRate) %></td>
+                <td class="num"><%= h.num(n.total.positive) %></td><td class="num"><%= h.num(n.total.bounced) %></td><td class="num"><%= h.num(n.total.unsubscribes) %></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    <% }) %>
+    <p class="small subtle">Per-variant reply rate = replies attributed to the variant ÷ delivered. Significance uses a one-sided two-proportion z-test between the top two variants.</p>
+  <% } else { %>
+    <div class="card"><div class="card-body"><%- include('../partials/empty', { icon: 'list-checks', title: 'No step data yet', text: 'Pick a campaign above, or widen the date range.' }) %></div></div>
+  <% } %>
+
+<% } else if (f.tab === 'mailboxes') { %>
+  <div class="card">
+    <% if (d.list.length) { %>
+      <div class="card-body"><div class="chart-box sm"><canvas data-chart data-chart-src="#chart-mailboxes" role="img" aria-label="Delivered, bounced and replies per mailbox"></canvas></div></div>
+      <script type="application/json" id="chart-mailboxes"><%- h.json(d.chart) %></script>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr>
+            <th>Mailbox</th><th>Status</th><th class="num">Health</th><%- th('Sent') %><%- th('Delivered') %><%- th('Bounce rate') %>
+            <%- th('Open rate') %><%- th('Reply rate', 'Replies') %><%- th('Reply rate', 'Reply rate') %><%- th('Positive reply rate', 'Positive') %><%- th('Unsubscribe rate', 'Unsubs') %>
+          </tr></thead>
+          <tbody>
+            <% d.list.forEach(function (b) { %>
+              <tr>
+                <td><a class="table-link" href="/mailboxes/<%= b.id %>"><%= b.email %></a></td>
+                <td><%- h.badge(b.status) %></td>
+                <td class="num"><% if (b.health_score !== null && b.health_score !== undefined) { %><span class="badge badge-<%= b.health_score >= 80 ? 'green' : b.health_score >= 50 ? 'amber' : 'red' %>"><%= b.health_score %></span><% } else { %>—<% } %></td>
+                <td class="num"><%= h.num(b.t.sent) %></td>
+                <td class="num"><%= h.num(b.t.delivered) %></td>
+                <td class="num <%= b.r.bounceRate > 0.03 ? 'text-red' : '' %>"><%= pc(b.r.bounceRate) %></td>
+                <td class="num"><%= pc(b.r.openRate) %></td>
+                <td class="num"><%= h.num(b.t.replies) %></td>
+                <td class="num"><%- rateCell(b.r.replyRate) %></td>
+                <td class="num text-green"><%= h.num(b.t.positive) %></td>
+                <td class="num"><%= h.num(b.t.unsubscribes) %></td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    <% } else { %>
+      <div class="card-body"><%- include('../partials/empty', { icon: 'mail', title: 'No mailbox activity in this period' }) %></div>
+    <% } %>
+  </div>
+
+<% } else if (f.tab === 'team') { %>
+  <div class="card">
+    <% if (d.list.length) { %>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr>
+            <th>Member</th><th class="num">Campaigns</th><%- th('Sent') %><%- th('Reply rate', 'Replies') %><%- th('Positive reply rate', 'Positive') %><%- th('Meetings') %>
+            <th class="num"><span class="metric-head" title="Median time from a lead's first reply to the first response sent from the inbox.">Reply handling</span></th>
+          </tr></thead>
+          <tbody>
+            <% d.list.forEach(function (u) { %>
+              <tr>
+                <td>
+                  <div class="row">
+                    <span class="avatar avatar-sm"><%= h.initials(u.name, u.email) %></span>
+                    <span><span class="semibold"><%= u.name || u.email %></span><span class="cell-sub"><%= u.email %> · <%= h.label(u.role) %><%= u.is_active ? '' : ' · inactive' %></span></span>
+                  </div>
+                </td>
+                <td class="num"><%= h.num(u.campaigns) %></td>
+                <td class="num"><%= h.num(u.t.sent) %></td>
+                <td class="num"><%= h.num(u.t.replies) %> <span class="subtle small"><%= pc(u.r.replyRate) %></span></td>
+                <td class="num text-green"><%= h.num(u.t.positive) %></td>
+                <td class="num"><%= h.num(u.t.meetings) %></td>
+                <td class="num"><%= u.handlingText %> <span class="subtle small"><%= u.handling.count ? '(' + u.handling.count + ')' : '' %></span></td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    <% } else { %>
+      <div class="card-body"><%- include('../partials/empty', { icon: 'users', title: 'No team activity' }) %></div>
+    <% } %>
+  </div>
+
+<% } else if (f.tab === 'timeline') { %>
+  <div class="card mb-4">
+    <div class="card-header"><div class="card-title"><%- h.icon('chart-line') %>Daily activity</div></div>
+    <div class="card-body"><div class="chart-box lg"><canvas data-chart data-chart-src="#chart-timeline" role="img" aria-label="Daily activity chart"></canvas></div></div>
+    <script type="application/json" id="chart-timeline"><%- h.json(d.chart) %></script>
+  </div>
+  <div class="card">
+    <div class="table-wrap" style="max-height:520px">
+      <table class="table table-compact">
+        <thead><tr><th>Day</th><%- th('Sent') %><%- th('Bounce rate', 'Bounced') %><%- th('Open rate', 'Opens') %><%- th('Click rate', 'Clicks') %><%- th('Reply rate', 'Replies') %><%- th('Positive reply rate', 'Positive') %><%- th('Unsubscribe rate', 'Unsubs') %><%- th('Meetings') %></tr></thead>
+        <tbody>
+          <% d.days.filter(function (x) { return x.sent || x.replies || x.opens || x.clicks || x.bounced || x.unsubscribes || x.meetings; }).forEach(function (x) { %>
+            <tr><td class="mono"><%= x.day %></td><td class="num"><%= x.sent %></td><td class="num"><%= x.bounced %></td><td class="num"><%= x.opens %></td><td class="num"><%= x.clicks %></td><td class="num"><%= x.replies %></td><td class="num"><%= x.positive %></td><td class="num"><%= x.unsubscribes %></td><td class="num"><%= x.meetings %></td></tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+<% } %>
+
+<details class="card mt-4">
+  <summary class="card-header" style="cursor:pointer;border-bottom:0"><span class="card-title"><%- h.icon('circle-help') %>Metric definitions</span></summary>
+  <div class="card-body legend-defs">
+    <% definitions.forEach(function (x) { %><div><b><%= x[0] %>:</b> <%= x[1] %></div><% }) %>
+  </div>
+</details>

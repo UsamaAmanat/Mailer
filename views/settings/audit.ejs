@@ -1,0 +1,39 @@
+<%- include('_header', { heading: 'Audit log', subtitle: 'Sign-ins, setting changes, launches, exports and other sensitive actions.' }) %>
+<div class="settings-layout">
+  <%- include('_nav') %>
+  <div class="card">
+    <form class="toolbar" method="get" action="/settings/audit">
+      <div class="search">
+        <%- h.icon('search') %>
+        <input class="input" type="search" name="action" value="<%= filters.action %>" placeholder="Filter by action, e.g. auth.login">
+      </div>
+      <select class="select" name="user_id" data-autosubmit aria-label="Filter by user">
+        <option value="">All users</option>
+        <% users.forEach(function (u) { %><option value="<%= u.id %>" <%= Number(filters.user_id) === Number(u.id) ? 'selected' : '' %>><%= u.name || u.email %></option><% }) %>
+      </select>
+      <button class="btn btn-sm" type="submit">Filter</button>
+    </form>
+    <% if (p.rows.length) { %>
+      <div class="table-wrap">
+        <table class="table table-compact">
+          <thead><tr><th>When</th><th>User</th><th>Action</th><th>Target</th><th>IP</th><th>Details</th></tr></thead>
+          <tbody>
+            <% p.rows.forEach(function (a) { const meta = a.meta_json ? a.meta_json : ''; %>
+              <tr>
+                <td class="nowrap small" title="<%= h.dateTime(a.created_at) %>"><%= h.timeAgo(a.created_at) %></td>
+                <td class="small"><%= a.user_name || a.user_email || '—' %></td>
+                <td><code><%= a.action %></code></td>
+                <td class="small"><%= a.entity ? a.entity + (a.entity_id ? ' #' + a.entity_id : '') : '—' %></td>
+                <td class="small mono"><%= a.ip || '' %></td>
+                <td class="small subtle truncate" style="max-width:320px" title="<%= meta %>"><%= h.truncate(meta, 90) %></td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+      <%- include('../partials/pagination', { p: p, query: query, base: '/settings/audit' }) %>
+    <% } else { %>
+      <div class="card-body"><%- include('../partials/empty', { icon: 'scroll-text', title: 'No audit entries', text: 'Nothing matches these filters.' }) %></div>
+    <% } %>
+  </div>
+</div>

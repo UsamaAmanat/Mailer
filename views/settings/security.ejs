@@ -1,0 +1,46 @@
+<%- include('_header', { heading: 'Security', subtitle: 'Workspace-wide sign-in requirements.' }) %>
+<div class="settings-layout">
+  <%- include('_nav') %>
+  <div class="stack">
+    <form class="card" method="post" action="/settings/security">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="card-header"><div class="card-title"><%- h.icon('shield-check') %>Two-factor authentication</div></div>
+      <div class="card-body">
+        <label class="switch">
+          <input type="checkbox" name="require_2fa" <%= security.require_2fa ? 'checked' : '' %>>
+          <span class="track"></span>
+          <span><strong>Require 2FA for everyone</strong><span class="cell-sub">Users without an authenticator app are sent to set one up after signing in.</span></span>
+        </label>
+        <% if (!user.totp_enabled) { %>
+          <div class="alert alert-warning mt-4 mb-0"><%- h.icon('triangle-alert') %><div>Enable 2FA on <a href="/account#security">your own account</a> before requiring it for the team.</div></div>
+        <% } %>
+      </div>
+      <div class="card-footer"><button class="btn btn-primary" type="submit">Save</button></div>
+    </form>
+
+    <div class="card">
+      <div class="card-header"><div class="card-title"><%- h.icon('users') %>Users without 2FA</div><span class="badge badge-<%= without2fa.length ? 'amber' : 'green' %>"><%= without2fa.length %></span></div>
+      <% if (without2fa.length) { %>
+        <div class="list">
+          <% without2fa.forEach(function (u) { %>
+            <div class="list-item"><span class="avatar avatar-sm"><%= h.initials(u.name, u.email) %></span><span class="grow"><%= u.name || u.email %> <span class="subtle small"><%= u.email %></span></span></div>
+          <% }) %>
+        </div>
+      <% } else { %>
+        <div class="card-body muted">Everyone has two-factor authentication enabled. 🎉</div>
+      <% } %>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><div class="card-title"><%- h.icon('lock') %>Built-in protections</div></div>
+      <div class="card-body">
+        <ul class="check-list">
+          <li><%- h.icon('circle-check', 'ok-icon') %><div>Mailbox passwords are encrypted at rest with AES-256-GCM (key from <code>APP_ENC_KEY</code>).</div></li>
+          <li><%- h.icon('circle-check', 'ok-icon') %><div>Login is rate-limited (10 attempts per 15 minutes per IP).</div></li>
+          <li><%- h.icon('circle-check', 'ok-icon') %><div>CSRF protection, strict Content-Security-Policy and HTTP-only session cookies.</div></li>
+          <li><%- h.icon('circle-check', 'ok-icon') %><div>Tracking and unsubscribe links are HMAC-signed and reveal no personal data.</div></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>

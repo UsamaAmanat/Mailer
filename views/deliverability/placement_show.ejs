@@ -1,0 +1,54 @@
+<%
+  const FOLDER = { inbox: ['green', 'Inbox', 'inbox'], promotions: ['blue', 'Promotions', 'tag'], updates: ['teal', 'Updates', 'bell'], spam: ['red', 'Spam', 'shield-alert'], missing: ['gray', 'Not received', 'circle-help'] };
+  const authBadge = (v) => !v ? '<span class="subtle">—</span>' : `<span class="badge badge-${v === 'pass' ? 'green' : ['fail', 'softfail', 'permerror'].includes(v) ? 'red' : 'amber'}">${h.esc(v)}</span>`;
+  const counts = summary.counts || {};
+  const total = summary.total || results.length;
+%>
+<% if (refresh) { %><div hx-get="/deliverability/placement/<%= test.id %>" hx-trigger="every 30s" hx-select="#placement-body" hx-target="#placement-body" hx-swap="outerHTML"></div><% } %>
+<div class="breadcrumb"><a href="/deliverability/placement">Placement tests</a><%- h.icon('chevron-right', 'icon-xs') %><span>#<%= test.id %></span></div>
+<div id="placement-body">
+<div class="page-header">
+  <div>
+    <h1 class="page-title"><%= test.subject || summary.rendered_subject || 'Placement test' %> <%- h.badge(test.status) %></h1>
+    <p class="page-subtitle"><%= summary.kind === 'auth' ? 'Live authentication test' : 'Inbox placement test' %> from <strong><%= mailbox ? mailbox.email : 'deleted mailbox' %></strong> · started <%= h.dateTime(test.started_at || test.created_at) %></p>
+  </div>
+</div>
+
+<% if (test.status === 'failed') { %>
+  <div class="alert alert-danger"><%- h.icon('circle-x') %><div><div class="alert-title">Test failed</div><%= test.error %></div></div>
+<% } else if (refresh) { %>
+  <div class="alert alert-info"><%- h.icon('loader') %><div>Waiting for messages to arrive. Results are collected 3 minutes after sending and re-checked every 5 minutes (up to an hour). This page refreshes automatically.</div></div>
+<% } %>
+<% if (summary.send_errors && summary.send_errors.length) { %>
+  <div class="alert alert-warning"><%- h.icon('triangle-alert') %><div><div class="alert-title">Some messages could not be sent</div><% summary.send_errors.forEach(function (e) { %><div class="small mono"><%= e %></div><% }) %></div></div>
+<% } %>
+
+<div class="grid grid-5 mb-4">
+  <% ['inbox', 'promotions', 'updates', 'spam', 'missing'].forEach(function (k) { const f = FOLDER[k]; const n = k === 'missing' && test.status !== 'done' ? results.filter((r) => !r.folder).length : (counts[k] || results.filter((r) => r.folder === k).length); %>
+    <div class="stat"><div class="stat-icon <%= f[0] === 'blue' ? '' : f[0] %>"><%- h.icon(f[2]) %></div><div class="stat-label"><%= k === 'missing' && test.status !== 'done' ? 'Waiting' : f[1] %></div><div class="stat-value"><%= n %></div><div class="stat-sub"><%= h.pct(n, total, 0) %></div></div>
+  <% }) %>
+</div>
+
+<div class="card">
+  <div class="card-header"><div class="card-title"><%- h.icon('mailbox') %>Results by seed</div></div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Seed account</th><th>Provider</th><th>Landed in</th><th>SPF</th><th>DKIM</th><th>DMARC</th><th class="hide-sm">Sending IP</th></tr></thead>
+      <tbody>
+      <% results.forEach(function (r) { const f = FOLDER[r.folder]; %>
+        <tr>
+          <td class="small"><%= r.seed_email || 'removed seed' %></td>
+          <td><%= h.label(r.provider) %></td>
+          <td><% if (f) { %><span class="badge badge-<%= f[0] %>"><%- h.icon(f[2], 'icon-xs') %><%= f[1] %></span><% } else { %><span class="badge badge-gray"><span class="btn-spinner" style="display:inline-block;width:10px;height:10px"></span>Waiting</span><% } %></td>
+          <td><%- authBadge(r.auth.spf) %></td>
+          <td><%- authBadge(r.auth.dkim) %></td>
+          <td><%- authBadge(r.auth.dmarc) %></td>
+          <td class="hide-sm mono small"><%= r.auth.ip || '—' %></td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table>
+  </div>
+  <div class="card-footer" style="justify-content:flex-start"><span class="small muted">SPF/DKIM/DMARC verdicts come from the receiving server's <code>Authentication-Results</code> header. Anything other than "pass" needs fixing in your <% if (mailbox && mailbox.domain_id) { %><a href="/deliverability/domains/<%= mailbox.domain_id %>">domain DNS</a><% } else { %>domain DNS<% } %>.</span></div>
+</div>
+</div>

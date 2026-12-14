@@ -1,0 +1,71 @@
+<%- include('_header') %>
+<% const statusDot = { active: 'green', warming: 'purple', paused: 'amber', error: 'red' }; %>
+
+<div class="grid grid-sidebar">
+  <div class="card">
+    <div class="card-header">
+      <div><div class="card-title"><%- h.icon('mail') %>Sending mailboxes</div><div class="card-subtitle">Each lead is assigned one mailbox for the whole sequence; new leads go to the mailbox with the most capacity left.</div></div>
+    </div>
+    <% if (!mailboxes.length) { %>
+      <%- include('../partials/empty', { icon: 'mail-plus', title: 'No mailboxes available', text: 'Connect a mailbox first (or ask an admin to assign one to you).', action: canWrite ? { href: '/mailboxes/new', label: 'Connect mailbox', icon: 'plus' } : null }) %>
+    <% } else { %>
+    <form method="post" action="/campaigns/<%= campaign.id %>/mailboxes">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th class="w-1"><% if (canEdit) { %><input type="checkbox" class="cb" data-check-all="mailbox_ids" aria-label="Select all"><% } %></th>
+              <th>Mailbox</th>
+              <th>Status</th>
+              <th class="num hide-sm">Sent 24h</th>
+              <th class="num hide-sm">Daily limit</th>
+              <th class="num hide-sm">Health</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% mailboxes.forEach(function (m) { const on = selected.has(Number(m.id)); %>
+            <tr class="<%= on ? 'selected' : '' %>">
+              <td><input type="checkbox" class="cb" name="mailbox_ids" value="<%= m.id %>" <%= on ? 'checked' : '' %> <%= canEdit ? '' : 'disabled' %> aria-label="Use <%= m.email %>"></td>
+              <td>
+                <div class="row"><span class="status-dot <%= statusDot[m.status] || '' %>"></span><span class="semibold truncate"><%= m.email %></span></div>
+                <span class="cell-sub"><%= m.display_name || '' %></span>
+              </td>
+              <td>
+                <%- h.badge(m.status) %>
+                <% if (m.status === 'warming') { %><span class="cell-sub">Won't send campaign emails until warm-up ends<%= m.warming_until ? ' (' + h.date(m.warming_until) + ')' : '' %></span><% } %>
+                <% if (m.status === 'error' && m.last_error) { %><span class="cell-sub text-red truncate" style="max-width:220px" title="<%= m.last_error %>"><%= m.last_error %></span><% } %>
+              </td>
+              <td class="num hide-sm"><%= h.num(sent24[m.id] || 0) %></td>
+              <td class="num hide-sm"><%= h.num(m.daily_limit) %></td>
+              <td class="num hide-sm">
+                <% if (m.health_score === null || m.health_score === undefined) { %><span class="subtle">—</span>
+                <% } else { %><span class="<%= m.health_score >= 80 ? 'text-green' : m.health_score >= 50 ? 'text-amber' : 'text-red' %> semibold"><%= m.health_score %></span><% } %>
+              </td>
+            </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+      <% if (canEdit) { %>
+      <div class="card-footer">
+        <span class="muted small grow"><%= selected.size %> selected<%= hidden ? ' · ' + hidden + ' more assigned by an admin (kept)' : '' %></span>
+        <button class="btn btn-primary" type="submit"><%- h.icon('check') %>Save mailboxes</button>
+      </div>
+      <% } %>
+    </form>
+    <% } %>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><div class="card-title"><%- h.icon('lightbulb') %>Tips</div></div>
+    <div class="card-body small">
+      <ul class="tips">
+        <li>Use <strong>several mailboxes across secondary domains</strong> rather than one mailbox at high volume.</li>
+        <li>Keep each mailbox around <strong>30–50 cold emails a day</strong>.</li>
+        <li>New mailboxes stay in <strong>warm-up</strong> before they send campaign emails.</li>
+        <li>If a mailbox becomes unavailable, its leads <strong><%= settings.sticky_unavailable === 'reassign' ? 'are reassigned to another mailbox (new thread)' : 'wait until it is back' %></strong> — change this in Settings.</li>
+      </ul>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,70 @@
+<div class="breadcrumb"><a href="/mailboxes">Mailboxes</a><%- h.icon('chevron-right', 'icon-xs') %><span>Bulk add</span></div>
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Bulk add mailboxes</h1>
+    <p class="page-subtitle">Connect many DirectAdmin accounts at once from a CSV.</p>
+  </div>
+</div>
+
+<% if (result) { %>
+  <div class="alert alert-<%= result.errors.length ? (result.created ? 'warning' : 'danger') : 'success' %>">
+    <%- h.icon(result.errors.length ? 'triangle-alert' : 'circle-check') %>
+    <div>
+      <div class="alert-title"><%= result.created %> mailbox(es) added<%= result.errors.length ? `, ${result.errors.length} skipped` : '' %></div>
+      <% if (result.created) { %>Connection tests and DNS checks were queued and will finish within a minute or two. <a href="/mailboxes">View mailboxes</a><% } %>
+    </div>
+  </div>
+  <% if (result.errors.length) { %>
+    <div class="card mb-4">
+      <div class="card-header"><div class="card-title">Skipped rows</div></div>
+      <div class="table-wrap"><table class="table table-compact">
+        <thead><tr><th class="w-1">Row</th><th>Email</th><th>Reason</th></tr></thead>
+        <tbody><% result.errors.forEach(function (e) { %><tr><td><%= e.row %></td><td><%= e.email %></td><td class="text-red small"><%= e.error %></td></tr><% }) %></tbody>
+      </table></div>
+    </div>
+  <% } %>
+<% } %>
+
+<div class="grid grid-sidebar">
+  <form class="card" method="post" action="/mailboxes/bulk?_csrf=<%= encodeURIComponent(csrfToken) %>" enctype="multipart/form-data">
+    <div class="card-body">
+      <div class="field">
+        <label>Default provider for rows without hosts</label>
+        <div class="segmented" role="radiogroup">
+          <label class="seg-radio"><input type="radio" name="provider" value="directadmin" checked><span>DirectAdmin</span></label>
+          <label class="seg-radio"><input type="radio" name="provider" value="gmail"><span>Gmail</span></label>
+        </div>
+      </div>
+      <label class="dropzone mb-4" data-dropzone>
+        <input type="file" name="file" accept=".csv,text/csv">
+        <%- h.icon('upload', 'icon-xl') %>
+        <div class="semibold" data-dropzone-label>Drop a CSV file here or click to choose</div>
+        <div class="small subtle">Max 2 MB</div>
+      </label>
+      <div class="divider-text">or paste rows</div>
+      <div class="field">
+        <label for="csv">CSV</label>
+        <textarea id="csv" class="mono" name="csv" rows="8" placeholder="email,password,display_name&#10;sam@outreach-domain.com,S3cret!pass,Sam Carter&#10;alex@outreach-domain.com,An0ther!pass,Alex Lee"></textarea>
+      </div>
+      <label class="check"><input type="checkbox" name="activate_now"><span>Skip the warming period (only for already-established mailboxes)</span></label>
+    </div>
+    <div class="card-footer">
+      <a class="btn btn-ghost" href="/mailboxes">Cancel</a>
+      <button class="btn btn-primary" type="submit"><%- h.icon('upload') %>Add mailboxes</button>
+    </div>
+  </form>
+  <aside class="card">
+    <div class="card-header"><div class="card-title"><%- h.icon('info') %>CSV format</div></div>
+    <div class="card-body small">
+      <p class="muted">Header row required. Columns:</p>
+      <ul class="check-list">
+        <li><code>email</code> <span class="badge badge-red badge-sm">required</span></li>
+        <li><code>password</code> <span class="badge badge-red badge-sm">required</span></li>
+        <li><code>display_name</code> sender name</li>
+        <li><code>smtp_host</code>, <code>smtp_port</code>, <code>imap_host</code>, <code>imap_port</code> — only if not DirectAdmin defaults</li>
+        <li><code>daily_limit</code></li>
+      </ul>
+      <p class="muted mb-0">DirectAdmin rows use <code>mail.&lt;domain&gt;</code> on ports 465/993 automatically.</p>
+    </div>
+  </aside>
+</div>

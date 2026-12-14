@@ -1,0 +1,11 @@
+<%#
+  Empty state. include('../partials/empty', { icon: 'send', title: 'No campaigns yet', text: '...', action: { href: '/campaigns/new', label: 'New campaign', icon: 'plus' } })
+%>
+<div class="empty">
+  <div class="empty-icon"><%- h.icon(typeof icon !== 'undefined' ? icon : 'inbox') %></div>
+  <h3><%= title %></h3>
+  <% if (typeof text !== 'undefined' && text) { %><p><%= text %></p><% } %>
+  <% if (typeof action !== 'undefined' && action) { %>
+    <a class="btn btn-primary" href="<%= action.href %>"><%- h.icon(action.icon || 'plus') %><%= action.label %></a>
+  <% } %>
+</div>

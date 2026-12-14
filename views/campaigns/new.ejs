@@ -1,0 +1,41 @@
+<div class="breadcrumb"><a href="/campaigns">Campaigns</a><%- h.icon('chevron-right', 'icon-xs') %><span>New</span></div>
+<div class="page-header">
+  <div>
+    <h1 class="page-title">New campaign</h1>
+    <p class="page-subtitle">Start with a name. You'll write the sequence, add leads and pick mailboxes next.</p>
+  </div>
+</div>
+
+<div class="grid grid-sidebar">
+  <div class="card">
+    <form method="post" action="/campaigns">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="card-body">
+        <div class="field">
+          <label class="req" for="name">Campaign name</label>
+          <input id="name" type="text" name="name" value="<%= form.name || '' %>" maxlength="191" placeholder="e.g. Q1 — Ops leaders in fintech" required autofocus>
+        </div>
+        <div class="field">
+          <label for="description">Description <span class="subtle">(optional)</span></label>
+          <textarea id="description" name="description" rows="3" placeholder="Who this targets and the angle you're testing"><%= form.description || '' %></textarea>
+        </div>
+      </div>
+      <div class="card-footer">
+        <a class="btn btn-ghost" href="/campaigns">Cancel</a>
+        <button class="btn btn-primary" type="submit"><%- h.icon('arrow-right') %>Create & write sequence</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><div class="card-title"><%- h.icon('map') %>How it works</div></div>
+    <div class="card-body">
+      <ol class="steps-list">
+        <li><strong>Sequence</strong><span>Write emails, add waits, branches and A/B variants.</span></li>
+        <li><strong>Leads</strong><span>Enroll leads from an import, a tag, or a search.</span></li>
+        <li><strong>Mailboxes & schedule</strong><span>Pick senders, sending windows and daily limits.</span></li>
+        <li><strong>Launch</strong><span>A checklist catches problems before anything is sent.</span></li>
+      </ol>
+    </div>
+  </div>
+</div>

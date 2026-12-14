@@ -1,0 +1,81 @@
+<div class="breadcrumb"><a href="/leads">Leads</a><%- h.icon('chevron-right', 'icon-xs') %><span>Add lead</span></div>
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Add a lead</h1>
+    <p class="page-subtitle">For many leads at once, <a href="/imports/new">import a CSV, Excel file or Google Sheet</a>.</p>
+  </div>
+</div>
+
+<form method="post" action="/leads" class="grid grid-sidebar">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <div class="card">
+    <div class="card-header"><div class="card-title"><%- h.icon('user-round') %>Contact details</div></div>
+    <div class="card-body">
+      <div class="field">
+        <label class="req" for="email">Email</label>
+        <input id="email" type="email" name="email" required autofocus>
+      </div>
+      <div class="field-grid">
+        <div class="field"><label for="first_name">First name</label><input id="first_name" type="text" name="first_name"></div>
+        <div class="field"><label for="last_name">Last name</label><input id="last_name" type="text" name="last_name"></div>
+        <div class="field"><label for="company">Company</label><input id="company" type="text" name="company"></div>
+        <div class="field"><label for="title">Job title</label><input id="title" type="text" name="title"></div>
+        <div class="field"><label for="website">Website</label><input id="website" type="text" name="website"></div>
+        <div class="field"><label for="phone">Phone</label><input id="phone" type="text" name="phone"></div>
+        <div class="field"><label for="city">City</label><input id="city" type="text" name="city"></div>
+        <div class="field"><label for="country">Country</label><input id="country" type="text" name="country" placeholder="e.g. US or Germany"></div>
+        <div class="field"><label for="timezone">Timezone</label><input id="timezone" type="text" name="timezone" placeholder="Auto from country"><span class="help">IANA name like Europe/Paris. Leave empty to derive it from the country.</span></div>
+        <div class="field"><label for="linkedin_url">LinkedIn URL</label><input id="linkedin_url" type="text" name="linkedin_url"></div>
+      </div>
+      <% if (fields.length) { %>
+        <div class="form-section">
+          <div class="form-section-title">Custom & content fields</div>
+          <p class="form-section-desc">Custom fields are data variables; content fields are text snippets inserted into emails (they may use spintax).</p>
+          <div class="field-grid">
+            <% fields.forEach(function (fd) { %>
+              <div class="field">
+                <label for="cf-<%= fd.key %>"><code>{{<%= fd.key %>}}</code> <span class="field-kind"><%= fd.kind %></span></label>
+                <% if (fd.kind === 'content') { %>
+                  <textarea id="cf-<%= fd.key %>" name="content[<%= fd.key %>]" rows="3"></textarea>
+                <% } else { %>
+                  <input id="cf-<%= fd.key %>" type="text" name="custom[<%= fd.key %>]">
+                <% } %>
+              </div>
+            <% }) %>
+          </div>
+        </div>
+      <% } %>
+      <div class="form-section">
+        <div class="form-section-title">New field</div>
+        <div class="form-row">
+          <div class="field"><label for="nfk">Field name</label><input id="nfk" type="text" name="new_field_key" placeholder="pain_point"></div>
+          <div class="field"><label for="nfv">Value</label><input id="nfv" type="text" name="new_field_value"></div>
+          <div class="field"><label for="nfkind">Type</label><select id="nfkind" name="new_field_kind"><option value="custom">Custom (data)</option><option value="content">Content (snippet)</option></select></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <div class="card">
+      <div class="card-header"><div class="card-title"><%- h.icon('list-plus') %>Organize</div></div>
+      <div class="card-body">
+        <div class="field">
+          <label for="tag">Tag</label>
+          <input id="tag" type="text" name="tag" placeholder="e.g. webinar-2026">
+        </div>
+        <div class="field">
+          <label for="campaign_id">Add to campaign</label>
+          <select id="campaign_id" name="campaign_id">
+            <option value="">— Don't enroll —</option>
+            <% campaigns.forEach(function (c) { %><option value="<%= c.id %>"><%= c.name %> (<%= h.label(c.status) %>)</option><% }) %>
+          </select>
+        </div>
+      </div>
+      <div class="card-footer">
+        <a class="btn btn-ghost" href="/leads">Cancel</a>
+        <button class="btn btn-primary" type="submit"><%- h.icon('check') %>Save lead</button>
+      </div>
+    </div>
+  </div>
+</form>

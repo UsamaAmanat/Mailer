@@ -1,0 +1,71 @@
+<%- include('_header', { heading: 'General', subtitle: 'Company details used in emails, tracking pages and system notifications.' }) %>
+<div class="settings-layout">
+  <%- include('_nav') %>
+  <div class="stack">
+    <form class="card" method="post" action="/settings/general">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="card-body">
+        <div class="form-section">
+          <div class="form-section-title">Company</div>
+          <div class="form-section-desc">Shown on unsubscribe pages and available as <code>{{company_name}}</code> / <code>{{company_address}}</code> in templates.</div>
+          <div class="form-row">
+            <div class="field">
+              <label for="company_name">Company name</label>
+              <input id="company_name" type="text" name="company_name" value="<%= general.company_name || '' %>" maxlength="120">
+            </div>
+            <div class="field">
+              <label for="default_timezone">Default timezone</label>
+              <input id="default_timezone" type="text" name="default_timezone" value="<%= general.default_timezone || 'UTC' %>" placeholder="Europe/London" required>
+              <span class="help">IANA name. Used for leads without a timezone.</span>
+            </div>
+          </div>
+          <div class="field">
+            <label for="company_address">Postal address</label>
+            <textarea id="company_address" name="company_address" rows="2" placeholder="Street, City, Country"><%= general.company_address || '' %></textarea>
+            <span class="help">Recommended for CAN-SPAM compliance in your email footer.</span>
+          </div>
+        </div>
+        <div class="form-section">
+          <div class="form-section-title">Tracking domains</div>
+          <div class="form-section-desc">Visitors who open the root of a tracking domain (e.g. <code>track.yourdomain.com</code>) are redirected here.</div>
+          <div class="field">
+            <label for="homepage_url">Homepage URL</label>
+            <input id="homepage_url" type="url" name="homepage_url" value="<%= general.homepage_url || '' %>" placeholder="https://www.yourcompany.com">
+          </div>
+        </div>
+        <div class="form-section">
+          <div class="form-section-title">System mailbox</div>
+          <div class="form-section-desc">Sends invitations, password resets and notification emails.</div>
+          <div class="field">
+            <label for="system_mailbox_id">Mailbox</label>
+            <select id="system_mailbox_id" name="system_mailbox_id">
+              <option value="">— None (emails disabled) —</option>
+              <% mailboxes.forEach(function (m) { %>
+                <option value="<%= m.id %>" <%= Number(general.system_mailbox_id) === Number(m.id) ? 'selected' : '' %>><%= m.display_name ? m.display_name + ' <' + m.email + '>' : m.email %></option>
+              <% }) %>
+            </select>
+            <% if (!mailboxes.length) { %><span class="help">No mailboxes yet — <a href="/mailboxes/new">add one</a>.</span><% } %>
+          </div>
+        </div>
+      </div>
+      <div class="card-footer">
+        <button class="btn btn-primary" type="submit">Save changes</button>
+      </div>
+    </form>
+
+    <% if (general.system_mailbox_id) { %>
+    <div class="card">
+      <div class="card-body row-between">
+        <div>
+          <div class="semibold">Send a test email</div>
+          <div class="small muted">Sends a message from the system mailbox to <%= user.email %>.</div>
+        </div>
+        <form method="post" action="/settings/general/test-email">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="btn" type="submit"><%- h.icon('send') %>Send test</button>
+        </form>
+      </div>
+    </div>
+    <% } %>
+  </div>
+</div>

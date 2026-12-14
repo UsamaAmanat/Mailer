@@ -1,0 +1,5 @@
+<nav class="settings-nav" aria-label="Settings sections">
+  <% tabs.forEach(function (t) { %>
+    <a href="/settings/<%= t.key %>" class="<%= tab === t.key ? 'active' : '' %>" <%- tab === t.key ? 'aria-current="page"' : '' %>><%- h.icon(t.icon, 'icon-sm') %><%= t.label %></a>
+  <% }) %>
+</nav>

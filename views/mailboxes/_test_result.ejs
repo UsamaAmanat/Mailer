@@ -1,0 +1,23 @@
+<% if (unsupported) { %>
+  <div class="alert alert-warning"><%- h.icon('triangle-alert') %><div>Microsoft 365 requires OAuth2, which is not supported yet.</div></div>
+<% } else if (result) { %>
+  <div class="test-result">
+    <div class="test-row <%= result.smtp.ok ? 'ok' : 'err' %>">
+      <%- h.icon(result.smtp.ok ? 'circle-check' : 'circle-x', result.smtp.ok ? 'ok-icon' : 'err-icon') %>
+      <div class="grow">
+        <strong>SMTP (sending)</strong> — <%= result.smtp.ok ? 'login successful' : 'failed' %>
+        <% if (!result.smtp.ok) { %><div class="mono small text-red break mt-1"><%= result.smtp.error %></div><% } %>
+      </div>
+    </div>
+    <div class="test-row <%= result.imap.ok ? 'ok' : 'err' %>">
+      <%- h.icon(result.imap.ok ? 'circle-check' : 'circle-x', result.imap.ok ? 'ok-icon' : 'err-icon') %>
+      <div class="grow">
+        <strong>IMAP (replies)</strong> — <%= result.imap.ok ? 'connected' : 'failed' %>
+        <% if (result.imap.ok && result.imap.folders) { %>
+          <div class="small muted mt-1">Sent folder: <code><%= result.imap.folders.sent || 'not found' %></code> · Junk folder: <code><%= result.imap.folders.junk || 'not found' %></code></div>
+        <% } %>
+        <% if (!result.imap.ok) { %><div class="mono small text-red break mt-1"><%= result.imap.error %></div><% } %>
+      </div>
+    </div>
+  </div>
+<% } %>

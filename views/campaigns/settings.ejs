@@ -1,0 +1,165 @@
+<%- include('_header') %>
+<%
+  const s = settings;
+  const ab = s.ab_auto_winner || {};
+  const sw = (name, checked, label, desc) => `<label class="switch-row"><span class="switch"><input type="checkbox" name="${name}" ${checked ? 'checked' : ''}><span class="track"></span></span><span><span class="semibold">${h.esc(label)}</span>${desc ? `<span class="check-desc">${h.esc(desc)}</span>` : ''}</span></label>`;
+%>
+<form method="post" action="/campaigns/<%= campaign.id %>/settings">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <fieldset class="plain-fieldset" <%= canEdit ? '' : 'disabled' %>>
+  <div class="grid grid-2">
+    <div class="col gap-lg">
+      <div class="card">
+        <div class="card-header"><div class="card-title"><%- h.icon('pencil') %>General</div></div>
+        <div class="card-body">
+          <div class="field"><label class="req" for="name">Name</label><input id="name" type="text" name="name" value="<%= campaign.name %>" maxlength="191" required></div>
+          <div class="field"><label for="description">Description</label><textarea id="description" name="description" rows="2"><%= campaign.description || '' %></textarea></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><div class="card-title"><%- h.icon('octagon-x') %>Stop rules</div></div>
+        <div class="card-body col gap-lg">
+          <%- sw('stop_on_reply', s.stop_on_reply, 'Stop the sequence when the lead replies', 'Recommended. Auto-replies and out-of-office messages do not count as replies.') %>
+          <%- sw('stop_company_on_reply', s.stop_company_on_reply, 'Stop for the whole company on reply', 'A reply from anyone @company.com stops colleagues in this campaign (free-mail domains excluded).') %>
+          <%- sw('skip_if_in_other_campaign', s.skip_if_in_other_campaign, 'Skip leads already active in another campaign', 'Applied when leads are added.') %>
+          <div class="form-row">
+            <div class="field">
+              <label for="ooo_action">On out-of-office reply</label>
+              <select id="ooo_action" name="ooo_action">
+                <option value="pause" <%= s.ooo_action === 'pause' ? 'selected' : '' %>>Pause until they're back</option>
+                <option value="ignore" <%= s.ooo_action === 'ignore' ? 'selected' : '' %>>Ignore and continue</option>
+                <option value="stop" <%= s.ooo_action === 'stop' ? 'selected' : '' %>>Stop the sequence</option>
+              </select>
+            </div>
+            <div class="field" data-show-when="ooo_action=pause">
+              <label for="ooo_default_days">Pause days if no return date</label>
+              <input id="ooo_default_days" type="number" name="ooo_default_days" min="1" max="90" value="<%= s.ooo_default_days %>">
+            </div>
+          </div>
+          <div class="field">
+            <label for="soft_bounce_limit">Stop after soft bounces</label>
+            <input id="soft_bounce_limit" type="number" name="soft_bounce_limit" min="1" max="20" value="<%= s.soft_bounce_limit %>" style="max-width:140px">
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><div class="card-title"><%- h.icon('shield-check') %>Deliverability & data</div></div>
+        <div class="card-body col gap-lg">
+          <div class="form-row">
+            <div class="field">
+              <label for="validation_policy">Send to</label>
+              <select id="validation_policy" name="validation_policy">
+                <option value="valid_only" <%= s.validation_policy === 'valid_only' ? 'selected' : '' %>>Valid addresses only</option>
+                <option value="valid_risky" <%= s.validation_policy === 'valid_risky' ? 'selected' : '' %>>Valid + risky (catch-all, role)</option>
+                <option value="not_invalid" <%= s.validation_policy === 'not_invalid' ? 'selected' : '' %>>Everything except invalid</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="missing_var_policy">If a lead is missing a variable</label>
+              <select id="missing_var_policy" name="missing_var_policy">
+                <option value="skip" <%= s.missing_var_policy === 'skip' ? 'selected' : '' %>>Skip the lead and flag it</option>
+                <option value="empty" <%= s.missing_var_policy === 'empty' ? 'selected' : '' %>>Send with the value empty</option>
+              </select>
+            </div>
+          </div>
+          <%- sw('validate_before_send', s.validate_before_send, 'Validate each address before its first email', 'Syntax, MX record, disposable and role checks.') %>
+          <div class="form-row">
+            <div class="field">
+              <label for="recipient_domain_daily_cap">Max emails per recipient domain / day</label>
+              <input id="recipient_domain_daily_cap" type="number" name="recipient_domain_daily_cap" min="0" value="<%= s.recipient_domain_daily_cap %>">
+              <span class="help">0 = unlimited.</span>
+            </div>
+            <div class="field">
+              <label for="sticky_unavailable">If a lead's mailbox becomes unavailable</label>
+              <select id="sticky_unavailable" name="sticky_unavailable">
+                <option value="hold" <%= s.sticky_unavailable === 'hold' ? 'selected' : '' %>>Hold follow-ups until it's back</option>
+                <option value="reassign" <%= s.sticky_unavailable === 'reassign' ? 'selected' : '' %>>Reassign (sends as a new thread)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col gap-lg">
+      <div class="card">
+        <div class="card-header"><div class="card-title"><%- h.icon('mouse-pointer-click') %>Tracking</div></div>
+        <div class="card-body col gap-lg">
+          <%- sw('track_opens', s.track_opens, 'Track opens', 'HTML steps only. Inflated by Apple Mail Privacy Protection; can hurt deliverability.') %>
+          <%- sw('track_clicks', s.track_clicks, 'Track link clicks', 'HTML steps only. Use a custom tracking domain per sending domain.') %>
+          <p class="help mb-0">Steps can override these defaults in the sequence builder.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><div class="card-title"><%- h.icon('mail-minus') %>Unsubscribe & compliance</div></div>
+        <div class="card-body col gap-lg">
+          <%- sw('unsubscribe_required', s.unsubscribe_required, 'Require an opt-out in the first email', 'The launch checklist warns when {{unsubscribe_link}} or opt-out wording is missing.') %>
+          <%- sw('list_unsubscribe_header', s.list_unsubscribe_header, 'Add List-Unsubscribe headers (one-click)', 'Required by Gmail and Yahoo for bulk senders.') %>
+          <div class="field">
+            <label for="unsubscribe_text">Unsubscribe link text</label>
+            <input id="unsubscribe_text" type="text" name="unsubscribe_text" value="<%= s.unsubscribe_text %>" maxlength="80">
+          </div>
+          <%- sw('append_signature', s.append_signature, "Append the mailbox signature", 'Added automatically unless the body already contains {{signature}}.') %>
+          <div class="field">
+            <label for="footer">Footer <span class="subtle">(optional)</span></label>
+            <textarea id="footer" name="footer" rows="3" placeholder="Acme Inc · 1 Main St, Springfield"><%= s.footer %></textarea>
+            <span class="help">Appended to every email, e.g. your postal address.</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><div class="card-title"><%- h.icon('flask-conical') %>A/B testing</div></div>
+        <div class="card-body col gap-lg">
+          <%- sw('ab_enabled', ab.enabled, 'Automatically pick a winner', 'When a variant leads with statistical significance it gets 100% of new leads.') %>
+          <div class="form-row">
+            <div class="field">
+              <label for="ab_metric">Winning metric</label>
+              <select id="ab_metric" name="ab_metric">
+                <option value="reply_rate" <%= ab.metric === 'reply_rate' ? 'selected' : '' %>>Reply rate</option>
+                <option value="positive_rate" <%= ab.metric === 'positive_rate' ? 'selected' : '' %>>Positive reply rate</option>
+                <option value="click_rate" <%= ab.metric === 'click_rate' ? 'selected' : '' %>>Click rate</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="ab_confidence">Confidence</label>
+              <select id="ab_confidence" name="ab_confidence">
+                <% [0.8, 0.9, 0.95, 0.99].forEach(function (c) { %><option value="<%= c %>" <%= Number(ab.confidence) === c ? 'selected' : '' %>><%= Math.round(c * 100) %>%</option><% }) %>
+              </select>
+            </div>
+            <div class="field"><label for="ab_min_sample">Min. delivered per variant</label><input id="ab_min_sample" type="number" name="ab_min_sample" min="10" value="<%= ab.min_sample %>"></div>
+            <div class="field"><label for="ab_max_sample">Decide anyway after</label><input id="ab_max_sample" type="number" name="ab_max_sample" min="10" value="<%= ab.max_sample %>"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><div class="card-title"><%- h.icon('users') %>Copies</div></div>
+        <div class="card-body">
+          <div class="form-row">
+            <div class="field"><label for="cc">CC</label><input id="cc" type="text" name="cc" value="<%= s.cc %>" placeholder="manager@company.com"></div>
+            <div class="field"><label for="bcc">BCC</label><input id="bcc" type="text" name="bcc" value="<%= s.bcc %>" placeholder="crm-dropbox@…"></div>
+          </div>
+          <p class="help mb-0">CC on cold email is unusual; BCC is handy for CRM drop-box addresses.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <% if (canEdit) { %>
+  <div class="form-actions"><button class="btn btn-primary" type="submit"><%- h.icon('check') %>Save settings</button></div>
+  <% } %>
+  </fieldset>
+</form>
+
+<% if (canEdit) { %>
+<div class="card danger-zone mt-6" id="danger">
+  <div class="card-header"><div class="card-title text-red"><%- h.icon('triangle-alert') %>Danger zone</div></div>
+  <div class="card-body row-between row-wrap">
+    <div><div class="semibold">Delete this campaign</div><div class="muted small">Removes the sequence and all enrollments. This cannot be undone.</div></div>
+    <button class="btn btn-danger-soft" type="button" data-open-modal="delete-campaign"><%- h.icon('trash-2') %>Delete campaign…</button>
+  </div>
+</div>
+<% } %>

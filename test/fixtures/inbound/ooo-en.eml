@@ -1,0 +1,19 @@
+From: Jane Doe <__LEAD__>
+To: __MAILBOX__
+Subject: Automatic reply: __SUBJECT__
+Date: Mon, 14 Dec 2026 15:00:00 +0000
+Message-ID: <ooo-en-__RAND__@acme.test>
+In-Reply-To: __MSGID__
+References: __MSGID__
+Auto-Submitted: auto-replied
+X-Auto-Response-Suppress: All
+Content-Type: text/plain; charset=utf-8
+
+Hello,
+
+Thank you for your email. I am out of the office with limited access to email
+and will be back on 11 January 2027. For urgent matters please contact
+support@acme.test.
+
+Kind regards,
+Jane

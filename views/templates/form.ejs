@@ -1,0 +1,86 @@
+<%
+  const isNew = !tpl.id;
+  const editable = isNew ? canWrite : (typeof canEditTpl !== 'undefined' && canEditTpl);
+%>
+<div class="breadcrumb"><a href="/templates?kind=<%= tpl.kind %>">Templates</a><%- h.icon('chevron-right', 'icon-xs') %><span><%= isNew ? 'New' : tpl.name %></span></div>
+<div class="page-header">
+  <div>
+    <h1 class="page-title"><%= isNew ? (tpl.kind === 'snippet' ? 'New reply snippet' : 'New email template') : tpl.name %></h1>
+    <p class="page-subtitle">Variables, fallbacks and spintax work exactly like in sequence steps.</p>
+  </div>
+  <% if (!isNew && editable) { %>
+  <div class="page-actions">
+    <form method="post" action="/templates/<%= tpl.id %>/delete" data-confirm="Delete this template?">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <button class="btn btn-danger-soft" type="submit"><%- h.icon('trash-2') %>Delete</button>
+    </form>
+  </div>
+  <% } %>
+</div>
+
+<div class="grid grid-sidebar">
+  <div class="card">
+    <form method="post" action="<%= isNew ? '/templates' : '/templates/' + tpl.id %>">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <fieldset class="plain-fieldset" <%= editable ? '' : 'disabled' %>>
+      <div class="card-body">
+        <div class="form-row">
+          <div class="field"><label class="req" for="name">Name</label><input id="name" type="text" name="name" value="<%= tpl.name %>" maxlength="191" required autofocus></div>
+          <div class="field">
+            <label for="kind">Type</label>
+            <select id="kind" name="kind">
+              <option value="email" <%= tpl.kind === 'email' ? 'selected' : '' %>>Email template</option>
+              <option value="snippet" <%= tpl.kind === 'snippet' ? 'selected' : '' %>>Reply snippet</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="body_format">Format</label>
+            <select id="body_format" name="body_format">
+              <option value="text" <%= tpl.body_format !== 'html' ? 'selected' : '' %>>Plain text</option>
+              <option value="html" <%= tpl.body_format === 'html' ? 'selected' : '' %>>HTML</option>
+            </select>
+          </div>
+        </div>
+        <div class="field" data-show-when="kind=email">
+          <label for="subject">Subject</label>
+          <input id="subject" type="text" name="subject" value="<%= tpl.subject || '' %>" maxlength="998">
+        </div>
+        <div class="field">
+          <label for="body">Body</label>
+          <textarea id="body" name="body" rows="14" class="<%= tpl.body_format === 'html' ? 'mono' : '' %>"><%= tpl.body || '' %></textarea>
+        </div>
+        <label class="switch"><input type="checkbox" name="is_shared" <%= tpl.is_shared ? 'checked' : '' %>><span class="track"></span><span>Share with the team</span></label>
+      </div>
+      <% if (editable) { %>
+      <div class="card-footer">
+        <a class="btn btn-ghost" href="/templates?kind=<%= tpl.kind %>">Cancel</a>
+        <button class="btn btn-primary" type="submit"><%- h.icon('check') %>Save</button>
+      </div>
+      <% } %>
+      </fieldset>
+    </form>
+  </div>
+
+  <div class="col gap-lg">
+    <% if (checks && (checks.errors.length || checks.warnings.length)) { %>
+    <div class="card">
+      <div class="card-header"><div class="card-title"><%- h.icon('scan-search') %>Content check</div></div>
+      <div class="card-body">
+        <ul class="check-notes mb-0">
+          <% checks.errors.forEach(function (e) { %><li class="err"><%- h.icon('circle-x', 'icon-xs') %><%= e %></li><% }) %>
+          <% checks.warnings.forEach(function (w) { %><li class="warn"><%- h.icon('triangle-alert', 'icon-xs') %><%= w %></li><% }) %>
+        </ul>
+      </div>
+    </div>
+    <% } %>
+    <div class="card">
+      <div class="card-header"><div class="card-title"><%- h.icon('braces') %>Quick reference</div></div>
+      <div class="card-body small">
+        <p><code>{{first_name | "there"}}</code> — variable with fallback</p>
+        <p><code>{Hi|Hello|Hey}</code> — spintax</p>
+        <p><code>{{#if company}}…{{else}}…{{/if}}</code> — conditional</p>
+        <p class="mb-0"><code>{{signature}}</code> <code>{{unsubscribe_link}}</code> <code>{{sender_first_name}}</code></p>
+      </div>
+    </div>
+  </div>
+</div>

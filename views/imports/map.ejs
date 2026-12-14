@@ -1,0 +1,149 @@
+<%
+  const destParts = (d) => {
+    const p = parseDest(d);
+    if (p.type === 'custom' || p.type === 'content') return { sel: p.type, key: p.key };
+    return { sel: d === 'ignore' || p.type === 'ignore' ? 'ignore' : d, key: '' };
+  };
+%>
+<div class="breadcrumb"><a href="/imports">Imports</a><%- h.icon('chevron-right', 'icon-xs') %><span class="truncate"><%= imp.source_name %></span></div>
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Map your columns</h1>
+    <p class="page-subtitle"><%= h.plural(imp.total_rows, 'row') %> found in <strong><%= imp.source_name %></strong>. We matched columns automatically — review and adjust.</p>
+  </div>
+  <div class="page-actions">
+    <% if (imp.source_type === 'xlsx' && options.sheets && options.sheets.length > 1) { %>
+      <form method="get" action="/imports/<%= imp.id %>/map" class="row">
+        <label class="small muted" for="sheet">Sheet</label>
+        <select class="select select-sm" id="sheet" name="sheet" data-autosubmit>
+          <% options.sheets.forEach(function (s) { %><option value="<%= s %>" <%= s === options.sheet ? 'selected' : '' %>><%= s %></option><% }) %>
+        </select>
+      </form>
+    <% } %>
+    <% if (presets.length) { %>
+      <form method="get" action="/imports/<%= imp.id %>/map" class="row">
+        <label class="small muted" for="preset">Preset</label>
+        <select class="select select-sm" id="preset" name="preset" data-autosubmit>
+          <option value="">Auto-detect</option>
+          <% presets.forEach(function (p) { %><option value="<%= p.id %>" <%= Number(presetId) === Number(p.id) ? 'selected' : '' %>><%= p.name %></option><% }) %>
+        </select>
+      </form>
+    <% } %>
+  </div>
+</div>
+<%- include('_stepper', { step: 2 }) %>
+
+<% if (errors.length) { %>
+  <div class="alert alert-danger"><%- h.icon('circle-alert') %><div><div class="alert-title">Please fix the following</div><% errors.forEach(function (e) { %><div><%= e %></div><% }) %></div></div>
+<% } %>
+
+<form method="post" action="/imports/<%= imp.id %>/run">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <div class="grid grid-sidebar">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title"><%- h.icon('table-2') %>Columns</div>
+          <div class="card-subtitle">Every column except "Ignore" is saved on the lead.</div>
+        </div>
+      </div>
+      <div class="card-body" style="padding-bottom:6px">
+        <div class="map-legend">
+          <span><span class="badge badge-blue badge-sm">Standard</span>built-in lead fields</span>
+          <span><span class="badge badge-gray badge-sm">Custom</span>data variable <code>{{key}}</code></span>
+          <span><span class="badge badge-purple badge-sm">Content</span>snippet, spintax allowed</span>
+          <span><span class="badge badge-teal badge-sm">Step override</span>replaces a step's subject/body</span>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="table map-table">
+          <thead><tr><th>Column in your file</th><th class="w-1"></th><th>Import as</th></tr></thead>
+          <tbody>
+            <% headers.forEach(function (hd, i) {
+              const cur = current[i] ? current[i].dest : 'ignore';
+              const dp = destParts(cur);
+              const samples = sample.map(function (r) { return r[i]; }).filter(function (v) { return v !== undefined; });
+            %>
+            <tr class="<%= dp.sel === 'ignore' ? 'is-ignored' : '' %> <%= dp.sel === 'std:email' ? 'is-email' : '' %>">
+              <td>
+                <div class="map-header"><%= hd %></div>
+                <div class="map-samples">
+                  <% if (!samples.some(Boolean)) { %><span class="map-sample empty">empty in first rows</span><% } %>
+                  <% samples.filter(Boolean).slice(0, 4).forEach(function (s) { %><span class="map-sample" title="<%= s %>"><%= h.truncate(s, 60) %></span><% }) %>
+                </div>
+              </td>
+              <td class="map-arrow"><%- h.icon('arrow-right', 'icon-sm') %></td>
+              <td class="map-dest">
+                <select class="select select-sm" name="dest_<%= i %>" aria-label="Destination for <%= hd %>">
+                  <option value="ignore" <%= dp.sel === 'ignore' ? 'selected' : '' %>>— Ignore this column —</option>
+                  <optgroup label="Standard fields">
+                    <% dest.standard.forEach(function (sf) { %><option value="std:<%= sf.key %>" <%= dp.sel === 'std:' + sf.key ? 'selected' : '' %>><%= sf.label %><%= sf.key === 'email' ? ' (required)' : '' %></option><% }) %>
+                  </optgroup>
+                  <optgroup label="Lead data">
+                    <option value="custom" <%= dp.sel === 'custom' ? 'selected' : '' %>>Custom field (variable)</option>
+                    <option value="content" <%= dp.sel === 'content' ? 'selected' : '' %>>Content snippet (spintax allowed)</option>
+                  </optgroup>
+                  <optgroup label="Per-lead email override">
+                    <% dest.steps.forEach(function (s) { %><option value="<%= s.value %>" <%= dp.sel === s.value ? 'selected' : '' %>><%= s.label %></option><% }) %>
+                  </optgroup>
+                </select>
+                <div class="input-group" data-show-when="dest_<%= i %>=custom,content" <%= dp.sel === 'custom' || dp.sel === 'content' ? '' : 'hidden' %>>
+                  <span class="input-addon">{{</span>
+                  <input class="input input-sm map-key" type="text" name="key_<%= i %>" value="<%= dp.key || String(hd).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') %>" aria-label="Variable name for <%= hd %>" pattern="[A-Za-z0-9_ -]{1,64}">
+                  <span class="input-addon">}}</span>
+                </div>
+              </td>
+            </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div>
+      <div class="card sticky-top">
+        <div class="card-header"><div class="card-title"><%- h.icon('settings-2') %>Import options</div></div>
+        <div class="card-body">
+          <div class="field">
+            <span class="label">Add leads to</span>
+            <div class="col">
+              <label class="choice-card"><input type="radio" name="target" value="pool" <%= defaults.campaign_id ? '' : 'checked' %>><strong>Lead pool</strong><span>Enroll them in campaigns later</span></label>
+              <label class="choice-card"><input type="radio" name="target" value="campaign" <%= defaults.campaign_id ? 'checked' : '' %> <%= campaigns.length ? '' : 'disabled' %>><strong>A campaign</strong><span><%= campaigns.length ? 'Enroll straight into a sequence' : 'Create a campaign first' %></span></label>
+            </div>
+          </div>
+          <div class="field" data-show-when="target=campaign" hidden>
+            <label for="campaign_id">Campaign</label>
+            <select id="campaign_id" name="campaign_id">
+              <% campaigns.forEach(function (c) { %><option value="<%= c.id %>" <%= Number(defaults.campaign_id) === Number(c.id) ? 'selected' : '' %>><%= c.name %> (<%= h.label(c.status) %>)</option><% }) %>
+            </select>
+          </div>
+          <div class="field">
+            <label for="list_tag">Tag these leads</label>
+            <input id="list_tag" type="text" name="list_tag" value="<%= defaults.list_tag %>" placeholder="e.g. saas-founders-q1">
+          </div>
+          <div class="field">
+            <span class="label">If a lead already exists</span>
+            <label class="check"><input type="radio" name="existing" value="update" <%= defaults.existing !== 'skip' ? 'checked' : '' %>><span>Update its fields<span class="check-desc">Non-empty cells overwrite stored values</span></span></label>
+            <label class="check"><input type="radio" name="existing" value="skip" <%= defaults.existing === 'skip' ? 'checked' : '' %>><span>Keep existing data<span class="check-desc">Existing leads are still tagged/enrolled</span></span></label>
+          </div>
+          <div class="col">
+            <label class="check"><input type="checkbox" name="skip_other" <%= defaults.skip_other ? 'checked' : '' %>><span>Skip leads active in another campaign</span></label>
+            <label class="check"><input type="checkbox" name="validate" <%= defaults.validate ? 'checked' : '' %>><span>Validate email addresses after import<span class="check-desc">MX, disposable & role checks — free</span></span></label>
+            <% if (imp.source_type === 'gsheet') { %>
+              <label class="check"><input type="checkbox" name="resync" <%= defaults.resync ? 'checked' : '' %>><span>Re-sync every 6 hours<span class="check-desc">New rows in the sheet are imported automatically</span></span></label>
+            <% } %>
+          </div>
+          <hr>
+          <div class="field">
+            <label for="preset_name">Save this mapping as a preset</label>
+            <input id="preset_name" type="text" name="preset_name" placeholder="Optional preset name">
+          </div>
+        </div>
+        <div class="card-footer">
+          <a class="btn btn-ghost" href="/imports/new">Back</a>
+          <button class="btn btn-primary" type="submit"><%- h.icon('upload') %>Import <%= h.num(imp.total_rows) %> rows</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</form>

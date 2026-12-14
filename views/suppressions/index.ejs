@@ -1,0 +1,113 @@
+<% const hasFilters = !!(f.q || f.type || f.reason); %>
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Suppression list</h1>
+    <p class="page-subtitle">Addresses and domains that are never emailed. Checked at import, enrollment and right before every send.</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn" href="/suppressions/export<%= h.qs({ q: f.q, type: f.type, reason: f.reason }) %>"><%- h.icon('download') %>Export CSV</a>
+    <% if (canWrite) { %>
+      <button class="btn" type="button" data-open-modal="import-modal"><%- h.icon('upload') %>Import CSV</button>
+      <button class="btn btn-primary" type="button" data-open-modal="add-modal"><%- h.icon('plus') %>Add entries</button>
+    <% } %>
+  </div>
+</div>
+
+<div class="summary-grid mb-4">
+  <div class="stat"><span class="stat-icon"><%- h.icon('ban', 'icon-sm') %></span><div class="stat-label">Total</div><div class="stat-value"><%= h.num(total) %></div></div>
+  <div class="stat"><span class="stat-icon red"><%- h.icon('mail-x', 'icon-sm') %></span><div class="stat-label">Unsubscribed</div><div class="stat-value"><%= h.num((counts.unsubscribed || 0) + (counts.reply_request || 0)) %></div></div>
+  <div class="stat"><span class="stat-icon amber"><%- h.icon('circle-x', 'icon-sm') %></span><div class="stat-label">Hard bounces</div><div class="stat-value"><%= h.num(counts.hard_bounce) %></div></div>
+  <div class="stat"><span class="stat-icon purple"><%- h.icon('hand', 'icon-sm') %></span><div class="stat-label">Manual / complaints</div><div class="stat-value"><%= h.num((counts.manual || 0) + (counts.complaint || 0)) %></div></div>
+  <div class="stat"><span class="stat-icon teal"><%- h.icon('shield-off', 'icon-sm') %></span><div class="stat-label">GDPR erased</div><div class="stat-value"><%= h.num(counts.erased) %></div></div>
+</div>
+
+<div class="card">
+  <form class="toolbar" method="get" action="/suppressions" role="search">
+    <div class="search">
+      <%- h.icon('search') %>
+      <input class="input" type="search" name="q" value="<%= f.q %>" placeholder="Search email or domain" aria-label="Search suppressions">
+    </div>
+    <select class="select select-sm" name="type" data-autosubmit aria-label="Type">
+      <option value="">Emails & domains</option>
+      <option value="email" <%= f.type === 'email' ? 'selected' : '' %>>Emails</option>
+      <option value="domain" <%= f.type === 'domain' ? 'selected' : '' %>>Domains</option>
+    </select>
+    <select class="select select-sm" name="reason" data-autosubmit aria-label="Reason">
+      <option value="">Any reason</option>
+      <% REASONS.forEach(function (r) { %><option value="<%= r %>" <%= f.reason === r ? 'selected' : '' %>><%= h.label(r) %></option><% }) %>
+    </select>
+    <button class="btn btn-sm" type="submit"><%- h.icon('filter') %>Filter</button>
+    <% if (hasFilters) { %><a class="btn btn-ghost btn-sm" href="/suppressions"><%- h.icon('x') %>Clear</a><% } %>
+  </form>
+
+  <% if (!p.rows.length) { %>
+    <%- include('../partials/empty', { icon: 'shield-check', title: hasFilters ? 'Nothing matches' : 'The suppression list is empty', text: hasFilters ? 'Try another search.' : 'Unsubscribes, hard bounces and opt-out replies are added automatically. You can also add competitors or customers you never want to email.' }) %>
+  <% } else { %>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Email / domain</th><th>Type</th><th>Reason</th><th class="hide-sm">Source</th><th class="hide-sm">Added</th><th class="w-1"></th></tr></thead>
+      <tbody>
+        <% p.rows.forEach(function (s) { %>
+          <tr>
+            <td class="mono break"><%= s.value %></td>
+            <td><span class="badge <%= s.type === 'domain' ? 'badge-purple' : 'badge-gray' %>"><%= s.type === 'domain' ? 'Domain' : 'Email' %></span></td>
+            <td><%- h.badge(s.reason === 'hard_bounce' ? 'bounced' : s.reason === 'unsubscribed' || s.reason === 'reply_request' ? 'unsubscribed' : 'stopped', h.label(s.reason)) %></td>
+            <td class="hide-sm subtle"><%= s.source ? h.label(s.source) : '—' %><%= s.user_name ? ' · ' + s.user_name : '' %></td>
+            <td class="hide-sm nowrap subtle"><%= h.date(s.created_at) %></td>
+            <td>
+              <% if (isAdmin && s.reason !== 'erased') { %>
+              <form method="post" action="/suppressions/<%= s.id %>/delete" class="inline-form" data-confirm="Remove <%= s.value %> from the suppression list? It may be emailed again.">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                <button class="btn btn-ghost btn-icon btn-sm" type="submit" aria-label="Remove <%= s.value %>"><%- h.icon('trash-2') %></button>
+              </form>
+              <% } %>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+  <%- include('../partials/pagination', { p, query, base: '/suppressions' }) %>
+  <% } %>
+</div>
+
+<% if (canWrite) { %>
+<dialog class="modal" id="add-modal" aria-labelledby="add-title">
+  <form method="post" action="/suppressions">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div class="modal-header"><div class="modal-title" id="add-title">Add to suppression list</div><button class="btn btn-ghost btn-icon btn-sm" type="button" data-close-modal aria-label="Close"><%- h.icon('x') %></button></div>
+    <div class="modal-body">
+      <div class="field">
+        <label for="values">Emails or domains</label>
+        <textarea id="values" name="values" rows="7" class="mono" placeholder="jane@competitor.com&#10;competitor.com&#10;@another-domain.com" required></textarea>
+        <span class="help">One per line (commas also work). A domain blocks every address at that domain. Active sequences for matching leads are stopped.</span>
+      </div>
+    </div>
+    <div class="modal-footer"><button class="btn" type="button" data-close-modal>Cancel</button><button class="btn btn-primary" type="submit">Add</button></div>
+  </form>
+</dialog>
+
+<dialog class="modal" id="import-modal" aria-labelledby="imp-title">
+  <form method="post" action="/suppressions/import?_csrf=<%= encodeURIComponent(csrfToken) %>" enctype="multipart/form-data">
+    <div class="modal-header"><div class="modal-title" id="imp-title">Import suppression CSV</div><button class="btn btn-ghost btn-icon btn-sm" type="button" data-close-modal aria-label="Close"><%- h.icon('x') %></button></div>
+    <div class="modal-body">
+      <label class="dropzone mb-4" data-dropzone>
+        <input type="file" name="file" accept=".csv,.txt,text/csv" required>
+        <%- h.icon('upload', 'icon-xl') %>
+        <div class="semibold" data-dropzone-label>Choose a CSV file</div>
+        <div class="help mt-1">Uses the "email", "domain" or "value" column, or the first column.</div>
+      </label>
+      <div class="field">
+        <label for="reason">Reason</label>
+        <select id="reason" name="reason">
+          <option value="manual">Manual</option>
+          <option value="unsubscribed">Unsubscribed</option>
+          <option value="hard_bounce">Hard bounce</option>
+          <option value="complaint">Complaint</option>
+        </select>
+      </div>
+    </div>
+    <div class="modal-footer"><button class="btn" type="button" data-close-modal>Cancel</button><button class="btn btn-primary" type="submit">Import</button></div>
+  </form>
+</dialog>
+<% } %>

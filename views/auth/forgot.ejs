@@ -1,0 +1,15 @@
+<div class="card">
+  <div class="card-body">
+    <h1 class="auth-title">Reset your password</h1>
+    <p class="auth-sub">We'll email you a link to choose a new password.</p>
+    <form method="post" action="/forgot">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="field">
+        <label for="email">Email</label>
+        <input id="email" type="email" name="email" autocomplete="username" required autofocus>
+      </div>
+      <button class="btn btn-primary btn-lg btn-block" type="submit">Send reset link</button>
+    </form>
+    <p class="auth-foot"><a href="/login">Back to sign in</a></p>
+  </div>
+</div>

@@ -1,0 +1,22 @@
+From: Mark Smith <mark@acme.test>
+To: Sam Sender <__MAILBOX__>
+Cc: __LEAD__
+Subject: Re: __SUBJECT__
+Date: Mon, 14 Dec 2026 18:30:00 +0000
+Message-ID: <reply-col-__RAND__@mail.acme.test>
+In-Reply-To: <unrelated-123@mail.acme.test>
+References: __MSGID__ <unrelated-123@mail.acme.test>
+Content-Type: multipart/alternative; boundary="alt"
+
+--alt
+Content-Type: text/plain; charset=utf-8
+
+Jane forwarded this to me. Sounds good, tell me more.
+
+--alt
+Content-Type: text/html; charset=utf-8
+
+<div>Jane forwarded this to me. <b>Sounds good</b>, tell me more.<img src="https://tracker.example/pixel.gif"></div>
+<script>alert(1)</script>
+
+--alt--

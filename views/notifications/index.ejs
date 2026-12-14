@@ -1,0 +1,50 @@
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Notifications</h1>
+    <p class="page-subtitle">Replies, mailbox problems and system events. <a href="/account#notifications">Email preferences</a></p>
+  </div>
+  <div class="page-actions">
+    <nav class="segmented" aria-label="Filter">
+      <a href="/notifications" class="<%= filter === 'all' ? 'active' : '' %>">All</a>
+      <a href="/notifications?filter=unread" class="<%= filter === 'unread' ? 'active' : '' %>">Unread<% if (nav && nav.notifications) { %> (<%= nav.notifications %>)<% } %></a>
+    </nav>
+    <form method="post" action="/notifications/read-all">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <button class="btn" type="submit" <%= nav && nav.notifications ? '' : 'disabled' %>><%- h.icon('check-check') %>Mark all read</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <% if (p.rows.length) { %>
+    <div>
+      <% p.rows.forEach(function (n) { const st = typeStyle[n.type] || { icon: 'bell', color: 'blue' }; %>
+        <div class="notif-item <%= n.read_at ? '' : 'unread' %>">
+          <span class="notif-icon <%= st.color %>"><%- h.icon(st.icon, 'icon-sm') %></span>
+          <div class="grow" style="min-width:0">
+            <div class="row-between">
+              <% if (n.link) { %>
+                <a class="semibold table-link" href="/notifications/<%= n.id %>/open"><%= n.title %></a>
+              <% } else { %>
+                <span class="semibold"><%= n.title %></span>
+              <% } %>
+              <span class="small subtle nowrap" title="<%= h.dateTime(n.created_at) %>"><%= h.timeAgo(n.created_at) %></span>
+            </div>
+            <% if (n.body) { %><div class="small muted break"><%= n.body %></div><% } %>
+          </div>
+          <% if (!n.read_at) { %>
+            <form method="post" action="/notifications/<%= n.id %>/read" class="inline-form">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <button class="btn btn-ghost btn-icon btn-sm" type="submit" title="Mark as read" aria-label="Mark as read"><%- h.icon('check', 'icon-sm') %></button>
+            </form>
+          <% } %>
+        </div>
+      <% }) %>
+    </div>
+    <%- include('../partials/pagination', { p: p, query: query, base: '/notifications' }) %>
+  <% } else { %>
+    <div class="card-body">
+      <%- include('../partials/empty', { icon: 'bell-off', title: filter === 'unread' ? 'You are all caught up' : 'No notifications yet', text: 'Interested replies, mailbox errors and blacklist alerts will show up here.' }) %>
+    </div>
+  <% } %>
+</div>

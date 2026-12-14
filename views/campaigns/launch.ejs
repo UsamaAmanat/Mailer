@@ -1,0 +1,62 @@
+<%- include('_header') %>
+<%
+  const ICON = { ok: ['circle-check', 'ok-icon'], warning: ['triangle-alert', 'warn-icon'], error: ['circle-x', 'err-icon'] };
+  const order = { error: 0, warning: 1, ok: 2 };
+  const items = check.items.slice().sort((a, b) => order[a.level] - order[b.level]);
+  const launchable = ['draft', 'paused', 'scheduled'].includes(campaign.status);
+%>
+<div class="grid grid-sidebar">
+  <div class="card">
+    <div class="card-header">
+      <div><div class="card-title"><%- h.icon('list-checks') %>Launch checklist</div>
+        <div class="card-subtitle"><%= check.errors ? check.errors + ' blocking issue(s)' : 'No blocking issues' %><%= check.warnings ? ' · ' + check.warnings + ' warning(s)' : '' %></div></div>
+      <a class="btn btn-sm btn-ghost" href="/campaigns/<%= campaign.id %>/launch"><%- h.icon('refresh-cw', 'icon-sm') %>Re-check</a>
+    </div>
+    <div class="card-body">
+      <ul class="check-list">
+        <% items.forEach(function (i) { %>
+          <li>
+            <%- h.icon(ICON[i.level][0], ICON[i.level][1]) %>
+            <div class="grow">
+              <div class="semibold"><%= i.title %></div>
+              <% if (i.detail) { %><div class="muted small pre-line"><%= i.detail %></div><% } %>
+            </div>
+            <% if (i.link && i.level !== 'ok') { %><a class="btn btn-sm" href="<%= i.link %>">Fix</a><% } %>
+          </li>
+        <% }) %>
+      </ul>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><div class="card-title"><%- h.icon('rocket') %>Launch</div></div>
+    <% if (!launchable) { %>
+      <div class="card-body"><p class="muted mb-0">This campaign is <strong><%= h.label(campaign.status) %></strong>. Use the checklist to spot problems while it runs.</p></div>
+    <% } else if (!canEdit) { %>
+      <div class="card-body"><p class="muted mb-0">You don't have permission to launch this campaign.</p></div>
+    <% } else { %>
+    <form method="post" action="/campaigns/<%= campaign.id %>/launch">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="card-body">
+        <% if (check.errors) { %>
+          <div class="alert alert-danger mb-0"><%- h.icon('circle-x', 'icon-sm') %><div>Fix the blocking issues before launching.</div></div>
+        <% } else { %>
+          <p class="muted">
+            <% if (campaign.start_at && Number(campaign.start_at) > Date.now()) { %>
+              The campaign will be <strong>scheduled</strong> and start on <strong><%= h.dateTime(campaign.start_at, settings.timezone) %></strong> (<%= settings.timezone %>).
+            <% } else { %>
+              Sending starts in the next sending window, within the mailbox and campaign limits.
+            <% } %>
+          </p>
+          <% if (check.warnings) { %>
+            <label class="check mb-3"><input type="checkbox" name="acknowledge" required><span>I've reviewed the <%= check.warnings %> warning(s)</span></label>
+          <% } %>
+        <% } %>
+      </div>
+      <div class="card-footer">
+        <button class="btn btn-primary btn-block" type="submit" <%= check.errors ? 'disabled' : '' %>><%- h.icon('rocket') %><%= campaign.status === 'paused' ? 'Resume campaign' : 'Launch campaign' %></button>
+      </div>
+    </form>
+    <% } %>
+  </div>
+</div>

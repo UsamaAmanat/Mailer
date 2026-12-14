@@ -1,0 +1,121 @@
+<%- include('_header') %>
+<%
+  const s = settings.schedule || {};
+  const days = s.days || [];
+  const windows = (s.windows && s.windows.length) ? s.windows : [{ start: '09:00', end: '17:00' }];
+  const dis = canEdit ? '' : 'disabled';
+%>
+<form method="post" action="/campaigns/<%= campaign.id %>/schedule">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <fieldset <%= dis %> class="plain-fieldset">
+  <div class="grid grid-sidebar">
+    <div class="col gap-lg">
+      <div class="card">
+        <div class="card-header"><div><div class="card-title"><%- h.icon('globe') %>Timezone</div><div class="card-subtitle">Emails go out inside the window in this timezone.</div></div></div>
+        <div class="card-body">
+          <div class="choice-cards mb-4">
+            <label class="choice-card"><input type="radio" name="timezone_mode" value="lead" <%= settings.timezone_mode !== 'fixed' ? 'checked' : '' %>><strong>Lead's timezone</strong><span>Recommended. Each lead receives emails during their own business hours.</span></label>
+            <label class="choice-card"><input type="radio" name="timezone_mode" value="fixed" <%= settings.timezone_mode === 'fixed' ? 'checked' : '' %>><strong>Fixed timezone</strong><span>Everyone is emailed according to one timezone.</span></label>
+          </div>
+          <div class="field">
+            <label for="timezone" data-show-when="timezone_mode=fixed">Timezone</label>
+            <label for="timezone" data-show-when="timezone_mode=lead">Fallback timezone for leads without one</label>
+            <input id="timezone" type="text" name="timezone" value="<%= settings.timezone %>" list="tz-list" required>
+            <datalist id="tz-list" data-tz-list></datalist>
+            <span class="help">IANA name, e.g. <code>America/New_York</code>, <code>Europe/London</code>, <code>Asia/Dubai</code>.</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><div><div class="card-title"><%- h.icon('calendar-clock') %>Sending window</div><div class="card-subtitle">When emails may be sent. Follow-ups due outside the window wait for the next one.</div></div></div>
+        <div class="card-body">
+          <div class="field">
+            <label>Days</label>
+            <div class="day-picker">
+              <% ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].forEach(function (d, i) { %>
+                <label><input type="checkbox" name="days" value="<%= i + 1 %>" <%= days.includes(i + 1) ? 'checked' : '' %>><span><%= d %></span></label>
+              <% }) %>
+            </div>
+          </div>
+          <div class="field">
+            <label>Time windows</label>
+            <div class="col gap-sm" data-windows>
+              <% windows.forEach(function (w) { %>
+                <div class="window-row">
+                  <input class="input" type="time" name="window_start" value="<%= w.start %>" aria-label="Window start" required>
+                  <span class="subtle">to</span>
+                  <input class="input" type="time" name="window_end" value="<%= w.end %>" aria-label="Window end" required>
+                  <button class="btn btn-ghost btn-icon btn-sm" type="button" data-remove-window aria-label="Remove window"><%- h.icon('x') %></button>
+                </div>
+              <% }) %>
+            </div>
+            <template data-window-template>
+              <div class="window-row">
+                <input class="input" type="time" name="window_start" value="13:30" aria-label="Window start" required>
+                <span class="subtle">to</span>
+                <input class="input" type="time" name="window_end" value="16:30" aria-label="Window end" required>
+                <button class="btn btn-ghost btn-icon btn-sm" type="button" data-remove-window aria-label="Remove window"><%- h.icon('x') %></button>
+              </div>
+            </template>
+            <div><button class="btn btn-sm btn-ghost" type="button" data-add-window><%- h.icon('plus', 'icon-sm') %>Add window</button></div>
+            <span class="help">Split windows (e.g. 08:30–11:30 and 13:30–16:30) avoid lunch hours.</span>
+          </div>
+          <div class="form-row">
+            <div class="field">
+              <label for="start_jitter_min">Random start offset (minutes)</label>
+              <input id="start_jitter_min" type="number" name="start_jitter_min" min="0" max="240" value="<%= s.start_jitter_min %>">
+              <span class="help">Spreads sends after a window opens instead of a burst at 09:00.</span>
+            </div>
+            <div class="field">
+              <label for="blackout_dates">Blackout dates</label>
+              <textarea id="blackout_dates" name="blackout_dates" rows="2" placeholder="2026-12-25, 2027-01-01"><%= (s.blackout_dates || []).join(', ') %></textarea>
+              <span class="help">YYYY-MM-DD, separated by commas or new lines. No sends on these days.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col gap-lg">
+      <div class="card">
+        <div class="card-header"><div class="card-title"><%- h.icon('calendar-range') %>Start & end</div></div>
+        <div class="card-body">
+          <div class="field">
+            <label for="start_at">Start sending at <span class="subtle">(optional)</span></label>
+            <input id="start_at" type="datetime-local" name="start_at" value="<%= startLocal %>">
+            <span class="help">In the timezone above. Leave empty to start on launch.</span>
+          </div>
+          <div class="field">
+            <label for="end_at">Stop starting new leads after <span class="subtle">(optional)</span></label>
+            <input id="end_at" type="datetime-local" name="end_at" value="<%= endLocal %>">
+            <span class="help">Leads already in the sequence still get their follow-ups.</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><div class="card-title"><%- h.icon('gauge') %>Volume</div></div>
+        <div class="card-body">
+          <div class="field">
+            <label for="daily_new_leads">New leads per day</label>
+            <input id="daily_new_leads" type="number" name="daily_new_leads" min="0" value="<%= settings.daily_new_leads %>">
+            <span class="help">0 = no campaign cap (mailbox limits still apply). Follow-ups always go first.</span>
+          </div>
+          <label class="switch mb-3"><input type="checkbox" name="ramp_enabled" data-toggle-target="#ramp-fields" <%= settings.ramp.enabled ? 'checked' : '' %>><span class="track"></span><span class="semibold">Ramp up gradually</span></label>
+          <div class="form-row" id="ramp-fields" <%= settings.ramp.enabled ? '' : 'hidden' %>>
+            <div class="field"><label for="ramp_start">Start at</label><input id="ramp_start" type="number" name="ramp_start" min="1" value="<%= settings.ramp.start %>"></div>
+            <div class="field"><label for="ramp_step">Add per day</label><input id="ramp_step" type="number" name="ramp_step" min="0" value="<%= settings.ramp.step %>"></div>
+          </div>
+          <p class="help mb-0">Per-mailbox daily limits and gaps are set on each <a href="/mailboxes">mailbox</a>.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <% if (canEdit) { %>
+  <div class="form-actions">
+    <button class="btn btn-primary" type="submit"><%- h.icon('check') %>Save schedule</button>
+  </div>
+  <% } %>
+  </fieldset>
+</form>

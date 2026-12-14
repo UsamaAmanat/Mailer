@@ -1,0 +1,110 @@
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Blacklists</h1>
+    <p class="page-subtitle">Daily DNSBL checks of each sending IP, domain and tracking host.</p>
+  </div>
+  <% if (isAdmin) { %>
+  <div class="page-actions">
+    <form method="post" action="/deliverability/blacklists/run" class="inline-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <button class="btn btn-primary" type="submit"><%- h.icon('refresh-cw') %>Check now</button>
+    </form>
+  </div>
+  <% } %>
+</div>
+
+<%- include('_nav') %>
+
+<div class="alert alert-info">
+  <%- h.icon('info') %>
+  <div>
+    <div class="alert-title">Shared hosting note</div>
+    On shared hosting your sending IP is shared with other customers, so an IP listing may not be caused by you. Delisting usually has to be requested by your hosting provider — open a ticket with the listing details. Spamhaus refuses queries from big public DNS resolvers (8.8.8.8, 1.1.1.1); if results show "query refused", set <code>DNS_RESOLVER</code> to your server's own resolver or use a free Spamhaus DQS key.
+  </div>
+</div>
+
+<% if (!targets.length) { %>
+  <div class="card"><div class="card-body">
+    <%- include('../partials/empty', { icon: 'ban', title: 'No blacklist results yet', text: 'Checks run daily for every domain with mailboxes. Click "Check now" to run them immediately.' }) %>
+  </div></div>
+<% } %>
+
+<% targets.forEach(function (t) {
+  const byTarget = {};
+  (t.bl.results || []).forEach(function (r) { (byTarget[r.target] = byTarget[r.target] || []).push(r); });
+%>
+  <div class="card mb-4">
+    <div class="card-header">
+      <div class="card-title"><%- h.icon('globe') %><a href="/deliverability/domains/<%= t.domain.id %>"><%= t.domain.name %></a></div>
+      <span class="subtle small">Checked <%= h.timeAgo(t.bl.checked_at) %></span>
+    </div>
+    <div class="table-wrap">
+      <table class="table table-compact">
+        <thead><tr><th>Target</th><th>List</th><th>Result</th><th class="hide-sm">Response</th><th class="w-1"></th></tr></thead>
+        <tbody>
+        <% Object.entries(byTarget).forEach(function ([target, rs]) { rs.forEach(function (r, i) { %>
+          <tr>
+            <td><% if (i === 0) { %><span class="mono"><%= target %></span> <span class="badge badge-outline badge-sm"><%= r.target_type %></span><% } %></td>
+            <td><%= r.name %><% if (r.major) { %> <span class="badge badge-purple badge-sm">major</span><% } %></td>
+            <td>
+              <% if (r.listed) { %><span class="badge badge-red"><%- h.icon('ban', 'icon-xs') %>Listed</span>
+              <% } else if (r.error) { %><span class="badge badge-amber" title="<%= r.error %>"><%- h.icon('triangle-alert', 'icon-xs') %>Unknown</span>
+              <% } else { %><span class="badge badge-green"><%- h.icon('check', 'icon-xs') %>Clean</span><% } %>
+            </td>
+            <td class="hide-sm small mono subtle"><%= r.error || r.response || '' %></td>
+            <td><% if (r.listed && r.delist) { %><a class="btn btn-sm" href="<%= r.delist %>" target="_blank" rel="noopener">Delist <%- h.icon('external-link', 'icon-xs') %></a><% } %></td>
+          </tr>
+        <% }) }) %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+<% }) %>
+
+<div class="grid grid-2">
+  <div class="card">
+    <div class="card-header"><div class="card-title"><%- h.icon('list-checks') %>Monitored lists</div></div>
+    <form method="post" action="/deliverability/blacklists/lists">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="card-body">
+        <div class="col">
+          <% lists.forEach(function (l) { %>
+            <div class="row-between">
+              <label class="check"><input type="checkbox" name="enabled" value="<%= l.key %>" <%= l.enabled !== false ? 'checked' : '' %> <%= isAdmin ? '' : 'disabled' %>>
+                <span><%= l.name %> <span class="badge badge-outline badge-sm"><%= l.type %></span><% if (l.major) { %> <span class="badge badge-purple badge-sm">major</span><% } %><span class="check-desc mono"><%= l.zone %></span></span></label>
+              <% if (l.custom && isAdmin) { %><button class="btn btn-ghost btn-xs" name="remove" value="<%= l.key %>" type="submit"><%- h.icon('trash-2', 'icon-xs') %></button><% } %>
+            </div>
+          <% }) %>
+        </div>
+        <% if (isAdmin) { %>
+        <hr>
+        <div class="label mb-2">Add a custom DNSBL</div>
+        <div class="form-row">
+          <div class="field"><input type="text" name="custom_zone" placeholder="zone, e.g. bl.example.org"></div>
+          <div class="field"><input type="text" name="custom_name" placeholder="Display name"></div>
+          <div class="field"><select name="custom_type"><option value="ip">IP list</option><option value="domain">Domain list</option></select></div>
+        </div>
+        <p class="small subtle mb-0">Major lists (Spamhaus, Barracuda, SpamCop) automatically pause affected mailboxes.</p>
+        <% } %>
+      </div>
+      <% if (isAdmin) { %>
+      <div class="card-footer">
+        <button class="btn btn-ghost" type="submit" formaction="/deliverability/blacklists/reset" data-confirm="Restore the default list set?">Reset to defaults</button>
+        <button class="btn btn-primary" type="submit">Save lists</button>
+      </div>
+      <% } %>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><div class="card-title"><%- h.icon('history') %>Listing history</div></div>
+    <% if (!history.length) { %>
+      <div class="card-body small muted">No listings recorded. </div>
+    <% } else { %>
+      <div class="table-wrap"><table class="table table-compact">
+        <thead><tr><th>When</th><th>Target</th><th>List</th></tr></thead>
+        <tbody><% history.forEach(function (x) { %><tr><td class="small nowrap"><%= h.dateTime(x.checked_at) %></td><td class="mono small"><%= x.target %></td><td class="small"><%= x.list %></td></tr><% }) %></tbody>
+      </table></div>
+    <% } %>
+  </div>
+</div>

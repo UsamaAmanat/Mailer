@@ -1,0 +1,16 @@
+<% const pct = imp.total_rows ? Math.min(100, Math.round(imp.processed_rows * 100 / imp.total_rows)) : 0; %>
+<div class="card" id="import-progress" hx-get="/imports/<%= imp.id %>/progress" hx-trigger="every 2s" hx-swap="outerHTML">
+  <div class="card-body">
+    <div class="import-progress">
+      <span class="spin" aria-hidden="true"></span>
+      <div class="grow">
+        <div class="row-between mb-2">
+          <strong><%= imp.status === 'queued' ? 'Queued — starting shortly…' : 'Importing…' %></strong>
+          <span class="muted small"><%= h.num(imp.processed_rows) %> / <%= h.num(imp.total_rows) %> rows · <%= pct %>%</span>
+        </div>
+        <div class="progress progress-lg" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<%= pct %>"><span style="width:<%= pct %>%"></span></div>
+        <p class="help mt-2 mb-0">Large files are processed in the background every minute — you can leave this page.</p>
+      </div>
+    </div>
+  </div>
+</div>

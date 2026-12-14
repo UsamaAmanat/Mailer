@@ -1,0 +1,10 @@
+<%# Wizard stepper. include('_stepper', { step: 1|2|3 }) %>
+<% const steps = ['Source', 'Map columns', 'Import']; %>
+<nav class="stepper" aria-label="Import steps">
+  <% steps.forEach(function (s, i) { const n = i + 1; %>
+    <% if (i) { %><span class="step-sep"></span><% } %>
+    <span class="step <%= n < step ? 'done' : n === step ? 'current' : '' %>" <%- n === step ? 'aria-current="step"' : '' %>>
+      <span class="step-num"><%- n < step ? h.icon('check', 'icon-xs') : n %></span><%= s %>
+    </span>
+  <% }) %>
+</nav>

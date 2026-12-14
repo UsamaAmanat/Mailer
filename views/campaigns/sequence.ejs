@@ -1,0 +1,57 @@
+<%- include('_header') %>
+
+<% if (ctx.isLive) { %>
+  <div class="alert alert-warning">
+    <%- h.icon('radio') %>
+    <div><div class="alert-title">This campaign is live</div>Text changes apply to emails that haven't been sent yet. Removing a step moves leads waiting on it to the next step.</div>
+  </div>
+<% } %>
+
+<div class="builder-layout">
+  <div class="builder-canvas" id="builder">
+    <% if (!ctx.root) { %>
+      <div class="card">
+        <%- include('../partials/empty', { icon: 'git-branch', title: 'Your sequence is empty', text: 'Add the first step to start building.', action: null }) %>
+        <% if (ctx.canEdit) { %><div class="text-center mb-6"><%- include('_insert', { ctx: ctx, parentId: null, slot: 'root', allowEnd: false, label: 'Add first step' }) %></div><% } %>
+      </div>
+    <% } else { %>
+      <div class="flow-start"><span class="flow-pill"><%- h.icon('flag', 'icon-xs') %>Lead enrolled</span></div>
+      <% if (ctx.canEdit) { %><%- include('_insert', { ctx: ctx, parentId: null, slot: 'root', allowEnd: false }) %><% } else { %><div class="flow-line"></div><% } %>
+      <%- include('_flow', { ctx: ctx, startId: Number(ctx.root.id) }) %>
+    <% } %>
+  </div>
+
+  <aside class="builder-aside">
+    <div class="card sticky-top">
+      <div class="card-header"><div class="card-title"><%- h.icon('book-open') %>Writing guide</div></div>
+      <div class="card-body small">
+        <p class="semibold mb-1">Variables</p>
+        <p class="muted"><code>{{first_name}}</code>, with a fallback: <code>{{first_name | "there"}}</code></p>
+        <p class="semibold mb-1">Spintax</p>
+        <p class="muted"><code>{Hi|Hello|Hey}</code> picks one option per lead, consistently.</p>
+        <p class="semibold mb-1">Conditionals</p>
+        <p class="muted"><code>{{#if company}}at {{company}}{{else}}at your team{{/if}}</code></p>
+        <p class="semibold mb-1">Per-lead content</p>
+        <p class="muted">Columns mapped as <em>content fields</em> (e.g. <code>{{icebreaker}}</code>) may contain spintax. Columns like <code>step1_subject</code> override a step for that lead.</p>
+        <p class="semibold mb-1">Compliance</p>
+        <p class="muted mb-0">Include <code>{{unsubscribe_link}}</code> or a clear opt-out line in the first email.</p>
+      </div>
+      <div class="card-footer" style="justify-content:flex-start">
+        <span class="kbd-hint"><kbd>Ctrl</kbd> + <kbd>S</kbd> saves the variant you're editing</span>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<dialog class="modal xl" id="preview-modal" aria-labelledby="preview-title">
+  <div class="modal-header">
+    <div class="modal-title" id="preview-title">Preview</div>
+    <button class="btn btn-ghost btn-icon btn-sm" type="button" data-close-modal aria-label="Close"><%- h.icon('x') %></button>
+  </div>
+  <div class="modal-body" id="preview-body">
+    <div class="skeleton" style="height:22px;width:40%"></div>
+    <div class="skeleton mt-3" style="height:240px"></div>
+  </div>
+</dialog>
+
+<script type="application/json" id="template-data"><%- h.json(ctx.templates) %></script>

@@ -1,0 +1,94 @@
+<%- include('_header', { heading: 'Reply categories', subtitle: 'Free, rule-based categorization of replies (FR-CAT-2). Phrases are matched against the new reply text only, with negation handling.' }) %>
+<%
+  const colorOf = (key) => { const c = choices.find((x) => x.key === key); return c ? c.color : 'gray'; };
+  const labelOf = (key) => { const c = choices.find((x) => x.key === key); return c ? c.label : key; };
+  const blankIndex = rules.rules.length;
+%>
+<div class="settings-layout">
+  <%- include('_nav') %>
+  <div class="stack">
+    <% if (isDefault) { %>
+      <div class="alert alert-info"><%- h.icon('info') %><div>You're using the built-in default rules. Saving this page stores your own copy.</div></div>
+    <% } %>
+
+    <form method="post" action="/settings/categories" class="card">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="card-header">
+        <div>
+          <div class="card-title"><%- h.icon('tags') %>Rules</div>
+          <div class="card-subtitle">One phrase per line. Matches add the rule weight to the category score.</div>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="field" style="max-width:320px">
+          <label for="threshold">Confidence threshold</label>
+          <input id="threshold" type="number" step="0.05" min="0" max="10" name="threshold" value="<%= rules.threshold %>">
+          <span class="help">Replies scoring below this are marked <em>Uncategorized</em> and shown in “Needs review”.</span>
+        </div>
+
+        <% rules.rules.forEach(function (r, i) { %>
+          <div class="rule-card">
+            <input type="hidden" name="rules[<%= i %>][index]" value="<%= i %>">
+            <div class="row row-wrap mb-2">
+              <span class="badge badge-<%= colorOf(r.category) %>"><span class="dot"></span><%= labelOf(r.category) %></span>
+              <span class="grow"></span>
+              <label class="small muted" for="cat-<%= i %>">Category</label>
+              <select class="select select-sm" id="cat-<%= i %>" name="rules[<%= i %>][category]" style="width:auto">
+                <% choices.forEach(function (c) { %><option value="<%= c.key %>" <%= c.key === r.category ? 'selected' : '' %>><%= c.label %></option><% }) %>
+              </select>
+              <label class="small muted" for="w-<%= i %>">Weight</label>
+              <input class="input input-sm" id="w-<%= i %>" type="number" step="0.1" min="0.1" max="10" name="rules[<%= i %>][weight]" value="<%= r.weight %>" style="width:80px">
+            </div>
+            <textarea class="textarea" name="rules[<%= i %>][phrases]" aria-label="Phrases for <%= labelOf(r.category) %>"><%= (r.phrases || []).join('\n') %></textarea>
+            <span class="help">Clear all phrases to delete this rule.</span>
+          </div>
+        <% }) %>
+
+        <div class="rule-card" style="border-style:dashed">
+          <input type="hidden" name="rules[<%= blankIndex %>][index]" value="<%= blankIndex %>">
+          <div class="row row-wrap mb-2">
+            <span class="semibold"><%- h.icon('plus', 'icon-sm') %> Add a rule</span>
+            <span class="grow"></span>
+            <select class="select select-sm" name="rules[<%= blankIndex %>][category]" style="width:auto" aria-label="New rule category">
+              <% choices.forEach(function (c) { %><option value="<%= c.key %>"><%= c.label %></option><% }) %>
+            </select>
+            <input class="input input-sm" type="number" step="0.1" min="0.1" max="10" name="rules[<%= blankIndex %>][weight]" value="1" style="width:80px" aria-label="New rule weight">
+          </div>
+          <textarea class="textarea" name="rules[<%= blankIndex %>][phrases]" placeholder="e.g.&#10;send me pricing&#10;what does it cost" aria-label="New rule phrases"></textarea>
+        </div>
+      </div>
+      <div class="card-footer">
+        <button class="btn" type="submit" form="reset-rules" data-confirm="Replace your rules with the built-in defaults?">Reset to defaults</button>
+        <button class="btn btn-primary" type="submit">Save rules</button>
+      </div>
+    </form>
+    <form id="reset-rules" method="post" action="/settings/categories/reset"><input type="hidden" name="_csrf" value="<%= csrfToken %>"></form>
+
+    <div class="card">
+      <div class="card-header"><div class="card-title"><%- h.icon('plus') %>Custom categories</div></div>
+      <div class="card-body">
+        <% if (rules.custom_categories.length) { %>
+          <div class="row row-wrap mb-4">
+            <% rules.custom_categories.forEach(function (c) { %>
+              <span class="chip">
+                <span class="badge badge-<%= c.color %> badge-sm"><span class="dot"></span><%= c.label %></span>
+                <form method="post" action="/settings/categories/custom/<%= encodeURIComponent(c.key) %>/delete" class="inline-form" data-confirm="Delete the category “<%= c.label %>” and its rules?">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                  <button type="submit" aria-label="Delete <%= c.label %>"><%- h.icon('x', 'icon-xs') %></button>
+                </form>
+              </span>
+            <% }) %>
+          </div>
+        <% } %>
+        <form method="post" action="/settings/categories/custom" class="row row-wrap">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <input class="input" type="text" name="label" placeholder="Category name, e.g. Pricing question" required maxlength="40" style="max-width:280px">
+          <select class="select" name="color" style="width:auto" aria-label="Color">
+            <% ['blue','green','teal','purple','amber','red','gray'].forEach(function (c) { %><option value="<%= c %>"><%= h.label(c) %></option><% }) %>
+          </select>
+          <button class="btn" type="submit"><%- h.icon('plus') %>Add category</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>

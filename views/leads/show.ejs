@@ -1,0 +1,256 @@
+<%
+  const name = [lead.first_name, lead.last_name].filter(Boolean).join(' ');
+  const customKeys = [...new Set([...Object.keys(custom), ...fields.filter(f => f.kind === 'custom').map(f => f.key)])].sort();
+  const contentKeys = [...new Set([...Object.keys(content).filter(k => !k.startsWith('__step')), ...fields.filter(f => f.kind === 'content').map(f => f.key)])].sort();
+  const overrideKeys = Object.keys(content).filter(k => k.startsWith('__step')).sort();
+  const statusBadge = lead.global_status === 'active' ? h.badge('active', 'Active') : h.badge(lead.global_status === 'suppressed' ? 'stopped' : lead.global_status, h.label(lead.global_status));
+%>
+<div class="breadcrumb"><a href="/leads">Leads</a><%- h.icon('chevron-right', 'icon-xs') %><span class="truncate"><%= lead.email %></span></div>
+
+<div class="page-header">
+  <div class="lead-hero">
+    <span class="avatar"><%= h.initials(name, lead.email) %></span>
+    <div>
+      <div class="page-title"><h1><%= name || lead.email %></h1><%- statusBadge %><%- h.badge(lead.validation_status, 'Email: ' + h.label(lead.validation_status)) %></div>
+      <div class="lead-meta">
+        <span><%- h.icon('mail', 'icon-sm') %><%= lead.email %></span>
+        <% if (lead.company) { %><span><%- h.icon('building-2', 'icon-sm') %><%= lead.company %><%= lead.title ? ' · ' + lead.title : '' %></span><% } %>
+        <% if (lead.city || lead.country) { %><span><%- h.icon('map-pin', 'icon-sm') %><%= [lead.city, lead.country].filter(Boolean).join(', ') %></span><% } %>
+        <% if (lead.timezone) { %><span><%- h.icon('clock', 'icon-sm') %><%= lead.timezone %></span><% } %>
+      </div>
+    </div>
+  </div>
+  <div class="page-actions">
+    <a class="btn" href="/leads/<%= lead.id %>/export.json"><%- h.icon('download') %>Export data</a>
+    <% if (canWrite) { %>
+    <details class="dropdown">
+      <summary class="btn"><%- h.icon('ellipsis') %>More</summary>
+      <div class="dropdown-menu">
+        <form method="post" action="/leads/<%= lead.id %>/validate"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="dropdown-item" type="submit"><%- h.icon('shield-check') %>Re-validate email</button></form>
+        <% if (lead.global_status === 'active') { %>
+        <form method="post" action="/leads/<%= lead.id %>/unsubscribe" data-confirm="Unsubscribe this lead and stop all sequences?"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="dropdown-item" type="submit"><%- h.icon('ban') %>Unsubscribe</button></form>
+        <% } %>
+        <div class="dropdown-divider"></div>
+        <form method="post" action="/leads/<%= lead.id %>/delete" data-confirm="Delete this lead and its history? (It is NOT added to the suppression list.)"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="dropdown-item danger" type="submit"><%- h.icon('trash-2') %>Delete lead</button></form>
+        <button class="dropdown-item danger" type="button" data-open-modal="erase-modal"><%- h.icon('shield-off') %>Erase (GDPR)…</button>
+      </div>
+    </details>
+    <% } %>
+  </div>
+</div>
+
+<% if (suppression) { %>
+  <div class="alert alert-warning"><%- h.icon('ban') %><div><div class="alert-title">On the suppression list</div>This address (or its domain) is suppressed — reason: <strong><%= h.label(suppression.reason) %></strong>, since <%= h.date(suppression.created_at) %>. It will never be emailed.</div></div>
+<% } %>
+
+<div class="grid grid-sidebar">
+  <div>
+    <div class="card">
+      <div class="card-header"><div class="card-title"><%- h.icon('id-card') %>Details</div></div>
+      <form method="post" action="/leads/<%= lead.id %>">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <div class="card-body">
+          <div class="field-grid">
+            <% STANDARD_FIELDS.forEach(function (sf) { %>
+              <div class="field">
+                <label for="f-<%= sf.key %>" class="<%= sf.key === 'email' ? 'req' : '' %>"><%= sf.label %></label>
+                <input id="f-<%= sf.key %>" type="<%= sf.key === 'email' ? 'email' : 'text' %>" name="<%= sf.key %>" value="<%= lead[sf.key] || '' %>" <%= sf.key === 'email' ? 'required' : '' %> <%= canWrite ? '' : 'disabled' %>>
+                <% if (sf.key === 'timezone' && lead.timezone_source) { %><span class="help">Source: <%= lead.timezone_source %>. Clear to derive from country.</span><% } %>
+              </div>
+            <% }) %>
+          </div>
+
+          <div class="form-section">
+            <div class="form-section-title">Custom fields</div>
+            <p class="form-section-desc">Used as variables, e.g. <code>{{industry}}</code>. Clear a value to remove it.</p>
+            <% if (!customKeys.length) { %><p class="subtle small">No custom fields yet.</p><% } %>
+            <div class="field-grid">
+              <% customKeys.forEach(function (k) { %>
+                <div class="field">
+                  <label for="c-<%= k %>"><code>{{<%= k %>}}</code></label>
+                  <input id="c-<%= k %>" type="text" name="custom[<%= k %>]" value="<%= custom[k] || '' %>" <%= canWrite ? '' : 'disabled' %>>
+                </div>
+              <% }) %>
+            </div>
+          </div>
+
+          <div class="form-section">
+            <div class="form-section-title">Content fields</div>
+            <p class="form-section-desc">Personalized snippets inserted into emails as written (spintax and variables allowed).</p>
+            <% if (!contentKeys.length) { %><p class="subtle small">No content fields yet.</p><% } %>
+            <% contentKeys.forEach(function (k) { %>
+              <div class="field">
+                <label for="ct-<%= k %>"><code>{{<%= k %>}}</code></label>
+                <textarea id="ct-<%= k %>" name="content[<%= k %>]" rows="3" <%= canWrite ? '' : 'disabled' %>><%= content[k] || '' %></textarea>
+              </div>
+            <% }) %>
+          </div>
+
+          <% if (overrideKeys.length) { %>
+          <div class="form-section">
+            <div class="form-section-title">Per-lead step overrides</div>
+            <p class="form-section-desc">These replace the campaign template for this lead. Edit them in your sheet and re-import to change.</p>
+            <dl class="kv">
+              <% overrideKeys.forEach(function (k) { const m = /^__step(\d+)_(subject|body)$/.exec(k); %>
+                <dt><%= m ? 'Step ' + m[1] + ' ' + m[2] : k %></dt><dd><pre class="small"><%= content[k] %></pre></dd>
+              <% }) %>
+            </dl>
+          </div>
+          <% } %>
+
+          <% if (canWrite) { %>
+          <div class="form-section">
+            <div class="form-section-title">Add a field</div>
+            <div class="form-row">
+              <div class="field"><label for="nfk">Field name</label><input id="nfk" type="text" name="new_field_key" placeholder="pain_point"></div>
+              <div class="field"><label for="nfv">Value</label><input id="nfv" type="text" name="new_field_value"></div>
+              <div class="field"><label for="nfkind">Type</label><select id="nfkind" name="new_field_kind"><option value="custom">Custom (data)</option><option value="content">Content (snippet)</option></select></div>
+            </div>
+          </div>
+          <% } %>
+        </div>
+        <% if (canWrite) { %><div class="card-footer"><button class="btn btn-primary" type="submit"><%- h.icon('save') %>Save changes</button></div><% } %>
+      </form>
+    </div>
+
+    <div class="card" id="activity">
+      <div class="card-header"><div class="card-title"><%- h.icon('history') %>Activity</div><span class="subtle small"><%= h.plural(items.length, 'event') %></span></div>
+      <div class="card-body">
+        <% if (canWrite) { %>
+        <form method="post" action="/leads/<%= lead.id %>/notes" class="mb-4">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <div class="field mb-2"><label class="sr-only" for="note">Add a note</label><textarea id="note" name="body" rows="2" placeholder="Add an internal note…" required></textarea></div>
+          <div class="row" style="justify-content:flex-end"><button class="btn btn-sm" type="submit"><%- h.icon('sticky-note') %>Add note</button></div>
+        </form>
+        <% } %>
+        <% if (!items.length) { %>
+          <p class="subtle">No activity yet. Emails, opens, clicks, replies and status changes will appear here.</p>
+        <% } else { %>
+        <div class="timeline">
+          <% items.forEach(function (it) { %>
+            <div class="timeline-item">
+              <span class="timeline-dot <%= it.color %>"><%- h.icon(it.icon) %></span>
+              <div class="row row-wrap gap-sm">
+                <% if (it.link) { %><a class="timeline-title" href="<%= it.link %>"><%= it.title %></a><% } else { %><span class="timeline-title"><%= it.title %></span><% } %>
+                <% if (it.category) { %><%- h.categoryBadge(it.category) %><% } %>
+                <% if (it.classification && it.classification !== 'human') { %><span class="badge badge-sm badge-gray"><%= h.label(it.classification) %></span><% } %>
+              </div>
+              <div class="timeline-meta"><%= h.dateTime(it.at) %><%= it.campaign ? ' · ' + it.campaign : '' %></div>
+              <% if (it.detail) { %><div class="timeline-body semibold"><%= it.detail %></div><% } %>
+              <% if (it.sub) { %><div class="timeline-body"><%= it.sub %></div><% } %>
+            </div>
+          <% }) %>
+        </div>
+        <% } %>
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <div class="card">
+      <div class="card-header"><div class="card-title"><%- h.icon('tags') %>Tags</div></div>
+      <div class="card-body">
+        <div class="tag-list mb-3">
+          <% if (!tags.length) { %><span class="subtle small">No tags</span><% } %>
+          <% tags.forEach(function (t) { %>
+            <span class="chip"><%= t %>
+              <% if (canWrite) { %>
+              <form method="post" action="/leads/<%= lead.id %>/tags/remove"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="tag" value="<%= t %>"><button type="submit" aria-label="Remove tag <%= t %>"><%- h.icon('x', 'icon-xs') %></button></form>
+              <% } %>
+            </span>
+          <% }) %>
+        </div>
+        <% if (canWrite) { %>
+        <form method="post" action="/leads/<%= lead.id %>/tags" class="row">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <input class="input input-sm grow" type="text" name="tag" placeholder="Add tags (comma separated)" required>
+          <button class="btn btn-sm" type="submit"><%- h.icon('plus') %></button>
+        </form>
+        <% } %>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><div class="card-title"><%- h.icon('send') %>Campaigns</div></div>
+      <% if (!enrollments.length) { %>
+        <div class="card-body"><p class="subtle small mb-0">Not enrolled in any campaign.</p></div>
+      <% } else { %>
+      <div class="list">
+        <% enrollments.forEach(function (e) { const live = LIVE.includes(e.status); const paused = PAUSED.includes(e.status); const editable = canWrite && canEditEnrollment(e); %>
+          <div class="list-item" style="align-items:flex-start">
+            <div class="grow">
+              <a class="semibold" href="/campaigns/<%= e.campaign_id %>"><%= e.campaign_name || 'Campaign #' + e.campaign_id %></a>
+              <div class="row row-wrap gap-sm mt-1"><%- h.badge(e.status) %><% if (e.reply_category) { %><%- h.categoryBadge(e.reply_category) %><% } %></div>
+              <div class="cell-sub mt-1">
+                <%= h.plural(e.steps_sent, 'email') %> sent<%= e.last_sent_at ? ' · last ' + h.timeAgo(e.last_sent_at) : '' %><%= e.mailbox_email ? ' · from ' + e.mailbox_email : '' %>
+                <% if (e.status === 'paused_ooo' && e.resume_at) { %><br>Resumes <%= h.dateTime(e.resume_at) %><% } %>
+                <% if (e.stop_reason && !live) { %><br>Reason: <%= h.label(e.stop_reason) %><% } %>
+              </div>
+            </div>
+            <% if (editable && (live || paused)) { %>
+            <details class="dropdown">
+              <summary class="btn btn-ghost btn-icon btn-sm" aria-label="Enrollment actions"><%- h.icon('ellipsis') %></summary>
+              <div class="dropdown-menu">
+                <% const act = (a, icon, label, danger) => `<form method="post" action="/leads/${lead.id}/enrollments/${e.id}/${a}"><input type="hidden" name="_csrf" value="${csrfToken}"><button class="dropdown-item${danger ? ' danger' : ''}" type="submit">${h.icon(icon)}${label}</button></form>`; %>
+                <% if (live) { %><%- act('pause', 'pause', 'Pause') %><% } %>
+                <% if (paused) { %><%- act('resume', 'play', 'Resume') %><% } %>
+                <%- act('meeting', 'calendar-check', 'Mark meeting booked') %>
+                <%- act('stop', 'square', 'Stop sequence', true) %>
+              </div>
+            </details>
+            <% } %>
+          </div>
+        <% }) %>
+      </div>
+      <% } %>
+      <% if (canWrite && campaigns.length && lead.global_status === 'active') { %>
+      <div class="card-footer" style="justify-content:stretch">
+        <form method="post" action="/leads/<%= lead.id %>/enroll" class="row w-full">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <select class="select select-sm grow" name="campaign_id" aria-label="Campaign" required>
+            <% campaigns.forEach(function (c) { %><option value="<%= c.id %>"><%= h.truncate(c.name, 34) %></option><% }) %>
+          </select>
+          <button class="btn btn-sm btn-primary" type="submit"><%- h.icon('plus') %>Enroll</button>
+        </form>
+      </div>
+      <% } %>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><div class="card-title"><%- h.icon('info') %>Record</div></div>
+      <div class="card-body">
+        <dl class="kv">
+          <dt>Owner</dt><dd><%= owner ? (owner.name || owner.email) : '—' %></dd>
+          <dt>Email domain</dt><dd><%= lead.email_domain %></dd>
+          <dt>Validation</dt><dd><%- h.badge(lead.validation_status) %><% if (lead.validation_reason) { %><span class="cell-sub"><%= lead.validation_reason %></span><% } %><% if (lead.validated_at) { %><span class="cell-sub">Checked <%= h.timeAgo(lead.validated_at) %></span><% } %></dd>
+          <% if (lead.source_import_id) { %><dt>Source</dt><dd><a href="/imports/<%= lead.source_import_id %>">Import #<%= lead.source_import_id %></a></dd><% } %>
+          <dt>Added</dt><dd><%= h.dateTime(lead.created_at) %></dd>
+          <dt>Updated</dt><dd><%= h.dateTime(lead.updated_at) %></dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+</div>
+
+<% if (canWrite) { %>
+<dialog class="modal" id="erase-modal" aria-labelledby="erase-title">
+  <form method="post" action="/leads/<%= lead.id %>/erase">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div class="modal-header"><div class="modal-title" id="erase-title">Erase lead (GDPR)</div><button class="btn btn-ghost btn-icon btn-sm" type="button" data-close-modal aria-label="Close"><%- h.icon('x') %></button></div>
+    <div class="modal-body">
+      <div class="alert alert-danger"><%- h.icon('triangle-alert') %><div>This permanently deletes the lead, all messages, replies, events and notes. Only the email address is kept on the suppression list so the person is never contacted again. This cannot be undone.</div></div>
+      <div class="field">
+        <label for="confirm_email">Type <strong><%= lead.email %></strong> to confirm</label>
+        <input id="confirm_email" type="text" name="confirm_email" autocomplete="off" required>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" type="button" data-close-modal>Cancel</button>
+      <button class="btn btn-danger" type="submit"><%- h.icon('shield-off') %>Erase permanently</button>
+    </div>
+  </form>
+</dialog>
+<% } %>

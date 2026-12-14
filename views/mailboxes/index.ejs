@@ -1,0 +1,85 @@
+<%
+  const dotColor = { active: 'green', warming: 'purple', paused: 'amber', error: 'red', disabled: '' };
+  const scoreColor = (s) => s === null || s === undefined ? 'var(--text-3)' : s >= 80 ? 'var(--green)' : s >= 60 ? 'var(--amber)' : 'var(--red)';
+%>
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Mailboxes</h1>
+    <p class="page-subtitle">Sending accounts connected over SMTP/IMAP. New mailboxes warm up before joining campaigns.</p>
+  </div>
+  <% if (isAdmin) { %>
+  <div class="page-actions">
+    <a class="btn" href="/mailboxes/bulk"><%- h.icon('upload') %>Bulk add</a>
+    <a class="btn btn-primary" href="/mailboxes/new"><%- h.icon('mail-plus') %>Connect mailbox</a>
+  </div>
+  <% } %>
+</div>
+
+<% if (!counts.total) { %>
+  <div class="card"><div class="card-body">
+    <%- include('../partials/empty', { icon: 'mail-plus', title: 'No mailboxes yet', text: isAdmin ? 'Connect your DirectAdmin mailboxes (or any SMTP/IMAP account) to start sending.' : 'No mailboxes have been assigned to you yet. Ask an admin.', action: isAdmin ? { href: '/mailboxes/new', label: 'Connect mailbox', icon: 'mail-plus' } : null }) %>
+  </div></div>
+<% } else { %>
+  <div class="grid grid-5 mb-4">
+    <a class="stat card-hover <%= !filter ? 'mb-active' : '' %>" href="/mailboxes"><div class="stat-label">All</div><div class="stat-value"><%= counts.total %></div></a>
+    <% [['active','Active','green'],['warming','Warming','purple'],['paused','Paused','amber'],['error','Errors','red']].forEach(function (s) { %>
+      <a class="stat card-hover <%= filter === s[0] ? 'mb-active' : '' %>" href="/mailboxes?status=<%= s[0] %>">
+        <div class="stat-label"><span class="status-dot <%= s[2] %>"></span><%= s[1] %></div>
+        <div class="stat-value"><%= counts[s[0]] || 0 %></div>
+      </a>
+    <% }) %>
+  </div>
+
+  <% groups.forEach(function (g) { %>
+  <div class="card mb-4">
+    <div class="card-header">
+      <div class="card-title"><%- h.icon('globe') %><%= g.domain.name %></div>
+      <div class="row">
+        <% if (g.domain.health_score !== null && g.domain.health_score !== undefined) { %>
+          <span class="badge badge-<%= g.domain.health_score >= 80 ? 'green' : g.domain.health_score >= 60 ? 'amber' : 'red' %>">Health <%= g.domain.health_score %></span>
+        <% } %>
+        <% if (g.domain.id) { %><a class="btn btn-ghost btn-sm" href="/deliverability/domains/<%= g.domain.id %>"><%- h.icon('shield-check') %>DNS & health</a><% } %>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr>
+          <th>Mailbox</th><th>Status</th><th>Sent today</th><th class="hide-sm">Warm-up</th><th class="num">Health</th><th class="hide-sm">Last sync</th>
+        </tr></thead>
+        <tbody>
+        <% g.mailboxes.forEach(function (m) { const pct = m.effective_limit ? Math.min(100, Math.round(m.sent_today * 100 / m.effective_limit)) : 0; %>
+          <tr data-href="/mailboxes/<%= m.id %>">
+            <td>
+              <div class="row">
+                <span class="status-dot <%= dotColor[m.status] || '' %>"></span>
+                <div class="grow" style="min-width:0">
+                  <a class="table-link" href="/mailboxes/<%= m.id %>"><%= m.email %></a>
+                  <span class="cell-sub truncate"><%= m.display_name %><% if (m.last_error && (m.status === 'error' || m.status === 'paused')) { %> · <span class="text-red"><%= h.truncate(m.last_error, 70) %></span><% } %></span>
+                </div>
+              </div>
+            </td>
+            <td><%- h.badge(m.status) %></td>
+            <td style="min-width:150px">
+              <div class="row-between small"><span><strong><%= m.sent_today %></strong> / <%= m.effective_limit %></span>
+                <% if (m.ramp_enabled && m.status === 'active' && m.effective_limit < m.daily_limit) { %><span class="subtle" title="Ramp-up in progress">ramp → <%= m.daily_limit %></span><% } %>
+              </div>
+              <div class="progress mt-1 <%= pct >= 100 ? 'amber' : '' %>"><span style="width:<%= pct %>%"></span></div>
+            </td>
+            <td class="hide-sm">
+              <% if (m.warmup_enabled) { %>
+                <span class="badge badge-purple"><%- h.icon('flame', 'icon-xs') %>Day <%= m.ramp_day %> · <%= m.warmup_quota %>/day</span>
+              <% } else { %><span class="subtle small">Off</span><% } %>
+            </td>
+            <td class="num"><strong style="color:<%= scoreColor(m.health_score) %>"><%= m.health_score ?? '—' %></strong></td>
+            <td class="hide-sm small">
+              <%= m.imap_last_sync_at ? h.timeAgo(m.imap_last_sync_at) : 'Never' %>
+              <% if (m.imap_last_error) { %><span class="cell-sub text-red" title="<%= m.imap_last_error %>">IMAP error</span><% } %>
+            </td>
+          </tr>
+        <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <% }) %>
+<% } %>

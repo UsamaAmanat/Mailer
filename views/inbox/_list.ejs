@@ -1,0 +1,69 @@
+<%
+  const base = { ...filters }; delete base.page;
+  const fq = h.qs(base);
+  const catMap = Object.fromEntries(categories.map((c) => [c.key, c]));
+  const listUrl = '/inbox/list' + h.qs(filters, { thread: selectedId || undefined });
+%>
+<div id="inbox-list" class="inbox-list-inner" hx-get="<%= listUrl %>" hx-trigger="every 60s, inbox:refresh from:body" hx-swap="outerHTML">
+  <div class="list-toolbar">
+    <form class="search" method="get" action="/inbox" role="search">
+      <% Object.keys(base).forEach(function (k) { if (k !== 'q') { %><input type="hidden" name="<%= k %>" value="<%= base[k] %>"><% } }) %>
+      <%- h.icon('search', 'icon-sm') %>
+      <input class="input input-sm" type="search" name="q" value="<%= filters.q || '' %>" placeholder="Search conversations…" aria-label="Search conversations">
+    </form>
+    <label class="check" title="Select all on this page"><input type="checkbox" class="cb" data-check-all="ids" aria-label="Select all"></label>
+  </div>
+
+  <form id="bulk-form" method="post" action="/inbox/bulk<%= fq %>">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div class="bulk-bar" data-bulk-for="ids">
+      <span><span data-bulk-count>0</span> selected</span>
+      <span class="ml-auto row gap-xs">
+        <button class="btn btn-xs" type="submit" name="action" value="read">Mark read</button>
+        <button class="btn btn-xs" type="submit" name="action" value="unread">Mark unread</button>
+        <button class="btn btn-xs" type="submit" name="action" value="archive">Archive</button>
+      </span>
+    </div>
+  </form>
+
+  <% if (!list.rows.length) { %>
+    <div class="empty" style="padding:40px 16px">
+      <div class="empty-icon"><%- h.icon(filters.q ? 'search' : 'inbox') %></div>
+      <h3><%= filters.q ? 'No matches' : 'Nothing here' %></h3>
+      <p class="small"><%= filters.q ? 'Try a different search or clear filters.' : 'Replies to your campaigns will appear here automatically.' %></p>
+    </div>
+  <% } else { %>
+  <ul class="thread-list" role="list">
+    <% list.rows.forEach(function (t) {
+         const name = [t.first_name, t.last_name].filter(Boolean).join(' ') || t.from_name || t.lead_email || t.from_email;
+         const cat = t.category ? catMap[t.category] : null;
+         const href = '/inbox' + h.qs(base, { thread: t.id });
+    %>
+      <li class="thread-row <%= t.status === 'unread' ? 'unread' : '' %> <%= selectedId === Number(t.id) ? 'selected' : '' %>" data-thread-row="<%= t.id %>">
+        <label class="thread-cb"><input type="checkbox" class="cb" name="ids" value="<%= t.id %>" form="bulk-form" aria-label="Select conversation"></label>
+        <a class="thread-link" href="<%= href %>" hx-get="/inbox/threads/<%= t.id %><%= fq %>" hx-target="#thread-pane" hx-push-url="<%= href %>" data-thread-link="<%= t.id %>">
+          <div class="thread-line1">
+            <span class="thread-name truncate"><%= name %></span>
+            <% if (t.needs_review) { %><span class="status-dot amber" title="Needs review"></span><% } %>
+            <time class="thread-time" title="<%= h.dateTime(t.last_message_at) %>"><%= h.timeAgo(t.last_message_at) %></time>
+          </div>
+          <div class="thread-subject truncate"><%= t.subject || '(no subject)' %></div>
+          <div class="thread-snippet"><%= h.truncate(t.snippet || '', 140) %></div>
+          <div class="thread-meta">
+            <% if (cat) { %><span class="badge badge-sm badge-<%= cat.color %>"><%= cat.label %></span><% } %>
+            <% if (t.campaign_name) { %><span class="thread-campaign truncate"><%- h.icon('send', 'icon-xs') %><%= t.campaign_name %></span><% } %>
+            <% if (t.message_count > 1) { %><span class="thread-count"><%= t.message_count %></span><% } %>
+          </div>
+        </a>
+      </li>
+    <% }) %>
+  </ul>
+  <% if (list.pages > 1) { %>
+    <div class="list-pager">
+      <% if (list.page > 1) { %><a class="btn btn-sm btn-ghost" href="/inbox<%= h.qs(base, { page: list.page - 1 }) %>"><%- h.icon('chevron-left', 'icon-sm') %>Newer</a><% } else { %><span></span><% } %>
+      <span class="small subtle">Page <%= list.page %> of <%= list.pages %> · <%= h.num(list.total) %></span>
+      <% if (list.page < list.pages) { %><a class="btn btn-sm btn-ghost" href="/inbox<%= h.qs(base, { page: list.page + 1 }) %>">Older<%- h.icon('chevron-right', 'icon-sm') %></a><% } else { %><span></span><% } %>
+    </div>
+  <% } %>
+  <% } %>
+</div>

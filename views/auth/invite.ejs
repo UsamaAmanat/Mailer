@@ -1,0 +1,22 @@
+<div class="card">
+  <div class="card-body">
+    <h1 class="auth-title">Join the workspace</h1>
+    <p class="auth-sub">You were invited as <strong><%= h.label(invitee.role) %></strong> (<%= invitee.email %>).</p>
+    <% if (typeof error !== 'undefined' && error) { %>
+      <div class="alert alert-danger"><%- h.icon('circle-alert') %><div><%= error %></div></div>
+    <% } %>
+    <form method="post" action="/invite/<%= encodeURIComponent(token) %>">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="field">
+        <label class="req" for="name">Your name</label>
+        <input id="name" type="text" name="name" value="<%= invitee.name || '' %>" required autofocus>
+      </div>
+      <div class="field">
+        <label class="req" for="password">Choose a password</label>
+        <input id="password" type="password" name="password" autocomplete="new-password" minlength="10" required>
+        <span class="help">At least 10 characters.</span>
+      </div>
+      <button class="btn btn-primary btn-lg btn-block" type="submit">Create account</button>
+    </form>
+  </div>
+</div>

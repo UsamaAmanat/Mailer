@@ -1,0 +1,37 @@
+<%# Renders a chain of nodes starting at startId; conditions recurse into Yes/No branches. %>
+<%
+  let id = startId;
+  const guard = new Set();
+  while (id && ctx.graph.byId.has(id) && !guard.has(id)) {
+    guard.add(id);
+    const node = ctx.graph.byId.get(id);
+%>
+  <%- include('_node', { ctx: ctx, node: node }) %>
+  <% if (node.type === 'condition') {
+       const bc = ctx.counts.branch[node.id] || { yes: 0, no: 0 }; %>
+    <div class="flow-branches">
+      <% [['yes', 'Yes', 'check', node.yes_node_id], ['no', 'No', 'x', node.no_node_id]].forEach(function (b) { %>
+        <div class="flow-branch flow-branch-<%= b[0] %>">
+          <div class="branch-label branch-<%= b[0] %>"><%- h.icon(b[2], 'icon-xs') %><%= b[1] %><span class="branch-count" title="Leads that took this branch"><%= h.num(bc[b[0]]) %></span></div>
+          <% if (ctx.canEdit) { %><%- include('_insert', { ctx: ctx, parentId: node.id, slot: b[0], allowEnd: !b[3] }) %><% } else { %><div class="flow-line"></div><% } %>
+          <% if (b[3]) { %>
+            <%- include('_flow', { ctx: ctx, startId: Number(b[3]) }) %>
+          <% } else { %>
+            <div class="flow-end"><span class="flow-pill muted"><%- h.icon('circle-stop', 'icon-xs') %>Sequence ends</span></div>
+          <% } %>
+        </div>
+      <% }) %>
+    </div>
+  <%   break;
+     }
+     if (node.type === 'end') break; %>
+  <% if (ctx.canEdit) { %>
+    <%- include('_insert', { ctx: ctx, parentId: node.id, slot: 'next', allowEnd: !node.next_node_id }) %>
+  <% } else { %><div class="flow-line"></div><% } %>
+  <% if (!node.next_node_id) { %>
+    <div class="flow-end"><span class="flow-pill muted"><%- h.icon('circle-stop', 'icon-xs') %>Sequence ends</span></div>
+  <% } %>
+<%
+    id = node.next_node_id ? Number(node.next_node_id) : null;
+  }
+%>

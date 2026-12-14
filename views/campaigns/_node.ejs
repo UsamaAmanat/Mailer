@@ -1,0 +1,341 @@
+<%#
+  One node card in the sequence builder. Params: ctx (builderContext), node.
+  Re-rendered alone after htmx saves (hx-target="#node-<id>" hx-swap="outerHTML").
+%>
+<%
+  const cfg = ctx.cfgs[node.id] || {};
+  const cid = ctx.campaign.id;
+  const here = ctx.counts.atNode[node.id] || 0;
+  const aff = ctx.affected[node.id] || { yes: 0, no: 0 };
+  const editable = ctx.canEdit;
+  const ICON = { email: 'mail', wait: 'hourglass', condition: 'split', action: 'zap', end: 'circle-stop' };
+  const unitLabel = (n, u) => n + ' ' + (n === 1 ? u.replace(/s$/, '') : u);
+  const stepLabel = (nid) => { const s = ctx.emailSteps.find((e) => Number(e.id) === Number(nid)); return s ? 'Step ' + s.step : 'any previous email'; };
+  let title = '';
+  let summary = '';
+  if (node.type === 'email') { title = 'Email · Step ' + cfg.step_number; }
+  if (node.type === 'wait') { title = 'Wait'; summary = unitLabel(cfg.amount, cfg.unit) + (cfg.unit === 'days' && cfg.business_days ? ' (business days)' : ''); }
+  if (node.type === 'condition') {
+    title = 'Condition';
+    const win = ' within ' + unitLabel(cfg.window_amount, cfg.window_unit);
+    summary = {
+      opened: 'Opened ' + stepLabel(cfg.ref_node_id) + win,
+      clicked: 'Clicked ' + (cfg.url_contains ? 'a link containing “' + cfg.url_contains + '” in ' : '') + stepLabel(cfg.ref_node_id) + win,
+      replied: 'Replied' + win,
+      field: 'Field “' + (cfg.field || '?') + '” ' + ({ equals: 'equals “' + cfg.value + '”', contains: 'contains “' + cfg.value + '”', empty: 'is empty', not_empty: 'is not empty' })[cfg.op],
+      tag: 'Has tag “' + (cfg.tag || '?') + '”',
+      reply_category: 'Reply categorized as ' + h.label(cfg.category || '?') + win,
+    }[cfg.kind] || '';
+  }
+  if (node.type === 'action') {
+    title = 'Action';
+    const target = ctx.otherCampaigns.find((c) => Number(c.id) === Number(cfg.campaign_id));
+    summary = {
+      add_tag: 'Add tag “' + (cfg.value || '?') + '”', remove_tag: 'Remove tag “' + (cfg.value || '?') + '”',
+      move_campaign: 'Move to “' + (target ? target.name : '?') + '”', notify: 'Notify the campaign owner' + (cfg.value ? ': ' + cfg.value : ''),
+      stop: 'Stop the sequence for this lead', set_status: 'Set status: ' + (cfg.value || '?'),
+    }[cfg.kind] || '';
+  }
+  if (node.type === 'end') { title = 'End'; summary = 'The sequence finishes here.'; }
+%>
+<div class="node-card node-<%= node.type %>" id="node-<%= node.id %>" data-node-id="<%= node.id %>">
+  <div class="node-head">
+    <span class="node-icon node-icon-<%= node.type %>"><%- h.icon(ICON[node.type], 'icon-sm') %></span>
+    <div class="grow" style="min-width:0">
+      <div class="node-title"><%= title %><% if (node.name) { %> <span class="subtle">· <%= node.name %></span><% } %></div>
+      <% if (summary) { %><div class="node-summary truncate"><%= summary %></div><% } %>
+    </div>
+    <% if (here) { %><span class="badge badge-blue" title="Leads currently on this step"><%- h.icon('users', 'icon-xs') %><%= h.num(here) %></span><% } %>
+    <% if (editable) { %>
+      <% if (node.type === 'condition') { %>
+        <details class="dropdown">
+          <summary class="btn btn-ghost btn-icon btn-sm" aria-label="Delete condition"><%- h.icon('trash-2') %></summary>
+          <div class="dropdown-menu">
+            <div class="dropdown-header">Delete condition and keep…</div>
+            <% [['yes', 'the Yes branch'], ['no', 'the No branch']].forEach(function (k) { %>
+              <form method="post" action="/campaigns/<%= cid %>/nodes/<%= node.id %>/delete" data-confirm="Delete this condition and the other branch?<%= aff[k[0]] ? ' ' + aff[k[0]] + ' lead(s) on removed steps will move on.' : '' %>">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="keep" value="<%= k[0] %>">
+                <button class="dropdown-item danger" type="submit"><%- h.icon('git-branch', 'icon-sm') %>Keep <%= k[1] %></button>
+              </form>
+            <% }) %>
+          </div>
+        </details>
+      <% } else { %>
+        <form method="post" action="/campaigns/<%= cid %>/nodes/<%= node.id %>/delete" class="inline-form" data-confirm="Delete this <%= node.type %> step?<%= aff.yes ? ' ' + aff.yes + ' lead(s) waiting on it will move to the next step.' : '' %>">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="btn btn-ghost btn-icon btn-sm" type="submit" aria-label="Delete step" title="Delete step"><%- h.icon('trash-2') %></button>
+        </form>
+      <% } %>
+    <% } %>
+  </div>
+
+  <% if (node.type === 'email') {
+       const variants = ctx.variantsByNode[node.id] || [];
+       const activeId = ctx.activeVariant[node.id] || (variants[0] && variants[0].id);
+       const verdict = ctx.verdicts[node.id] || {};
+       const first = variants.find((v) => v.is_active) || variants[0] || {};
+       const isOpen = ctx.activeVariant[node.id] || ctx.emailSteps.length <= 3;
+  %>
+  <details class="node-body" <%= isOpen ? 'open' : '' %>>
+    <summary class="node-preview">
+      <span class="truncate grow"><span class="subtle">Subject:</span> <%= first.subject || (cfg.thread_mode === 'reply' && cfg.step_number > 1 ? 'Re: (previous subject)' : '— not set —') %></span>
+      <span class="row gap-xs nowrap">
+        <span class="badge badge-gray"><%= cfg.body_format === 'html' ? 'HTML' : 'Plain text' %></span>
+        <span class="badge badge-gray"><%= cfg.thread_mode === 'reply' ? 'Same thread' : 'New thread' %></span>
+        <% if (variants.length > 1) { %><span class="badge badge-purple"><%= variants.length %> variants</span><% } %>
+        <%- h.icon('chevron-down', 'icon-sm chev') %>
+      </span>
+    </summary>
+
+    <form class="step-settings" method="post" action="/campaigns/<%= cid %>/nodes/<%= node.id %>"
+          hx-post="/campaigns/<%= cid %>/nodes/<%= node.id %>" hx-target="#node-<%= node.id %>" hx-swap="outerHTML" hx-trigger="change">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="active_variant" value="<%= activeId %>">
+      <div class="segmented" role="radiogroup" aria-label="Body format">
+        <label class="seg-radio"><input type="radio" name="body_format" value="text" <%= cfg.body_format !== 'html' ? 'checked' : '' %> <%= editable ? '' : 'disabled' %>><span>Plain text</span></label>
+        <label class="seg-radio"><input type="radio" name="body_format" value="html" <%= cfg.body_format === 'html' ? 'checked' : '' %> <%= editable ? '' : 'disabled' %>><span>HTML</span></label>
+      </div>
+      <label class="inline-field"><span>Thread</span>
+        <select class="select select-sm" name="thread_mode" <%= editable ? '' : 'disabled' %>>
+          <option value="new" <%= cfg.thread_mode !== 'reply' ? 'selected' : '' %>>New thread</option>
+          <option value="reply" <%= cfg.thread_mode === 'reply' ? 'selected' : '' %> <%= cfg.step_number === 1 ? 'disabled' : '' %>>Reply in same thread</option>
+        </select>
+      </label>
+      <% [['track_opens', 'Opens'], ['track_clicks', 'Clicks']].forEach(function (t) { const v = cfg[t[0]]; %>
+        <label class="inline-field"><span><%= t[1] %></span>
+          <select class="select select-sm" name="<%= t[0] %>" <%= editable && cfg.body_format === 'html' ? '' : 'disabled' %> title="<%= cfg.body_format === 'html' ? '' : 'Tracking needs HTML format' %>">
+            <option value="inherit" <%= v === null || v === undefined ? 'selected' : '' %>>Campaign default (<%= ctx.settings[t[0]] ? 'on' : 'off' %>)</option>
+            <option value="on" <%= v === true ? 'selected' : '' %>>On</option>
+            <option value="off" <%= v === false ? 'selected' : '' %>>Off</option>
+          </select>
+        </label>
+      <% }) %>
+      <noscript><button class="btn btn-sm" type="submit">Save</button></noscript>
+    </form>
+
+    <div class="variant-tabs" role="tablist" data-tabs="#vpanels-<%= node.id %>">
+      <% variants.forEach(function (v) { const isLeader = Number(verdict.leaderId) === Number(v.id); %>
+        <button type="button" class="variant-tab <%= Number(v.id) === Number(activeId) ? 'active' : '' %>" data-tab="v<%= v.id %>" role="tab">
+          <span class="status-dot <%= v.is_active ? 'green' : '' %>"></span><%= v.label %>
+          <% if (v.is_winner) { %><span class="badge badge-sm badge-teal">Winner</span><% } else if (isLeader && variants.length > 1) { %><span class="badge badge-sm <%= verdict.significant ? 'badge-green' : 'badge-gray' %>" title="<%= verdict.significant ? 'Leading with statistical significance' : 'Leading, not yet significant' %>"><%- h.icon('trending-up', 'icon-xs') %></span><% } %>
+        </button>
+      <% }) %>
+      <% if (editable && variants.length < 5) { %>
+        <form method="post" action="/campaigns/<%= cid %>/nodes/<%= node.id %>/variants" hx-post="/campaigns/<%= cid %>/nodes/<%= node.id %>/variants" hx-target="#node-<%= node.id %>" hx-swap="outerHTML" class="inline-form">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button type="submit" class="variant-tab variant-add" title="Add an A/B variant"><%- h.icon('plus', 'icon-xs') %>Variant</button>
+        </form>
+      <% } %>
+    </div>
+
+    <div id="vpanels-<%= node.id %>">
+    <% variants.forEach(function (v) {
+         const st = ctx.vStats[v.id] || { sent: 0, delivered: 0, opens: 0, clicks: 0, replies: 0, positive: 0, bounced: 0 };
+         const ck = ctx.checks[v.id] || { errors: [], warnings: [] }; %>
+      <div class="variant-panel" data-panel="v<%= v.id %>" <%= Number(v.id) === Number(activeId) ? '' : 'hidden' %>>
+        <form method="post" action="/campaigns/<%= cid %>/variants/<%= v.id %>" data-dirty-track
+              hx-post="/campaigns/<%= cid %>/variants/<%= v.id %>" hx-target="#node-<%= node.id %>" hx-swap="outerHTML">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <div class="field">
+            <label for="subj-<%= v.id %>">Subject <% if (cfg.thread_mode === 'reply' && cfg.step_number > 1) { %><span class="subtle">(leave empty to reply as “Re: previous subject”)</span><% } %></label>
+            <input id="subj-<%= v.id %>" type="text" name="subject" value="<%= v.subject || '' %>" maxlength="998" placeholder="{Quick question|Idea} for {{company}}" <%= editable ? '' : 'readonly' %>>
+          </div>
+          <div class="field">
+            <div class="row-between">
+              <label for="body-<%= v.id %>">Body</label>
+              <% if (editable) { %>
+              <div class="row gap-xs">
+                <details class="dropdown">
+                  <summary class="btn btn-ghost btn-xs"><%- h.icon('braces', 'icon-xs') %>Variables</summary>
+                  <div class="dropdown-menu wide var-menu">
+                    <div class="dropdown-header">Click to insert at the cursor</div>
+                    <div class="var-group"><span class="var-group-label">Lead</span>
+                      <% ctx.variables.standard.forEach(function (k) { %><button type="button" class="var-pill" data-insert="{{<%= k %>}}"><%= k %></button><% }) %></div>
+                    <% if (ctx.variables.custom.length) { %><div class="var-group"><span class="var-group-label">Custom fields</span>
+                      <% ctx.variables.custom.forEach(function (f) { %><button type="button" class="var-pill" data-insert="{{<%= f.key %>}}" title="<%= f.label %>"><%= f.key %></button><% }) %></div><% } %>
+                    <% if (ctx.variables.content.length) { %><div class="var-group"><span class="var-group-label">Content fields</span>
+                      <% ctx.variables.content.forEach(function (f) { %><button type="button" class="var-pill" data-insert="{{<%= f.key %>}}" title="<%= f.label %>"><%= f.key %></button><% }) %></div><% } %>
+                    <div class="var-group"><span class="var-group-label">Sender & system</span>
+                      <% ctx.variables.system.forEach(function (k) { %><button type="button" class="var-pill" data-insert="{{<%= k %>}}"><%= k %></button><% }) %></div>
+                    <div class="var-group"><span class="var-group-label">Snippets</span>
+                      <button type="button" class="var-pill" data-insert='{{first_name | "there"}}'>fallback</button>
+                      <button type="button" class="var-pill" data-insert="{Hi|Hello|Hey}">spintax</button>
+                      <button type="button" class="var-pill" data-insert="{{#if company}}{{/if}}">if-block</button>
+                    </div>
+                  </div>
+                </details>
+                <% if (ctx.templates.length) { %>
+                <select class="select select-sm tpl-select" data-use-template data-subject="#subj-<%= v.id %>" data-body="#body-<%= v.id %>" aria-label="Load a template">
+                  <option value="">Use template…</option>
+                  <% ctx.templates.forEach(function (t) { %><option value="<%= t.id %>"><%= t.name %></option><% }) %>
+                </select>
+                <% } %>
+              </div>
+              <% } %>
+            </div>
+            <textarea id="body-<%= v.id %>" name="body" rows="11" class="<%= cfg.body_format === 'html' ? 'mono' : '' %>" placeholder="{Hi|Hello} {{first_name | &quot;there&quot;}},&#10;&#10;…&#10;&#10;{{unsubscribe_link}}" <%= editable ? '' : 'readonly' %>><%= v.body || '' %></textarea>
+          </div>
+
+          <% if (ck.errors.length || ck.warnings.length) { %>
+            <ul class="check-notes">
+              <% ck.errors.forEach(function (e) { %><li class="err"><%- h.icon('circle-x', 'icon-xs') %><%= e %></li><% }) %>
+              <% ck.warnings.forEach(function (w) { %><li class="warn"><%- h.icon('triangle-alert', 'icon-xs') %><%= w %></li><% }) %>
+            </ul>
+          <% } %>
+
+          <div class="variant-foot">
+            <div class="row gap-lg row-wrap">
+              <% if (variants.length > 1) { %>
+              <label class="inline-field"><span>Weight</span><input class="input input-sm" type="number" name="weight" min="1" max="100" value="<%= v.weight %>" style="width:70px" <%= editable ? '' : 'disabled' %>></label>
+              <% } else { %><input type="hidden" name="weight" value="<%= v.weight %>"><% } %>
+              <label class="switch"><input type="checkbox" name="is_active" <%= v.is_active ? 'checked' : '' %> <%= editable ? '' : 'disabled' %>><span class="track"></span><span class="small">Active</span></label>
+              <span class="badge badge-amber" data-dirty-indicator hidden>Unsaved</span>
+            </div>
+            <div class="row gap-xs">
+              <button type="button" class="btn btn-sm" data-open-modal="preview-modal"
+                      hx-get="/campaigns/<%= cid %>/preview?node=<%= node.id %>&variant=<%= v.id %>" hx-target="#preview-body"><%- h.icon('eye', 'icon-sm') %>Preview</button>
+              <% if (editable) { %>
+                <% if (variants.length > 1) { %>
+                <button type="submit" class="btn btn-sm btn-ghost" formaction="/campaigns/<%= cid %>/variants/<%= v.id %>/delete"
+                        hx-post="/campaigns/<%= cid %>/variants/<%= v.id %>/delete" hx-target="#node-<%= node.id %>" hx-swap="outerHTML"
+                        hx-confirm="Delete variant <%= v.label %>?" aria-label="Delete variant <%= v.label %>"><%- h.icon('trash-2', 'icon-sm') %></button>
+                <% } %>
+                <button type="submit" class="btn btn-sm btn-primary"><%- h.icon('check', 'icon-sm') %>Save</button>
+              <% } %>
+            </div>
+          </div>
+        </form>
+
+        <div class="variant-stats">
+          <div><span class="m-label">Sent</span><span class="m-value"><%= h.num(st.sent) %></span></div>
+          <div><span class="m-label">Opens</span><span class="m-value"><%= h.pct(st.opens, st.delivered) %></span></div>
+          <div><span class="m-label">Clicks</span><span class="m-value"><%= h.pct(st.clicks, st.delivered) %></span></div>
+          <div><span class="m-label">Replies</span><span class="m-value"><%= h.pct(st.replies, st.delivered) %></span></div>
+          <div><span class="m-label">Positive</span><span class="m-value"><%= h.num(st.positive) %></span></div>
+          <div><span class="m-label">Bounced</span><span class="m-value"><%= h.pct(st.bounced, st.sent) %></span></div>
+          <% if (variants.length > 1 && Number(verdict.leaderId) === Number(v.id)) { %>
+            <div class="variant-verdict <%= verdict.significant ? 'text-green' : 'subtle' %>">
+              <%- h.icon('trending-up', 'icon-xs') %><%= verdict.significant ? 'Leading by reply rate (significant, p=' + verdict.p.toFixed(3) + ')' : 'Leading by reply rate — not significant yet' %>
+            </div>
+          <% } %>
+        </div>
+      </div>
+    <% }) %>
+    </div>
+  </details>
+  <% } else if (node.type !== 'end') { %>
+  <form class="node-form" method="post" action="/campaigns/<%= cid %>/nodes/<%= node.id %>"
+        hx-post="/campaigns/<%= cid %>/nodes/<%= node.id %>" hx-target="#node-<%= node.id %>" hx-swap="outerHTML" hx-trigger="change delay:300ms, submit">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <fieldset <%= editable ? '' : 'disabled' %>>
+    <% if (node.type === 'wait') { %>
+      <div class="row row-wrap">
+        <label class="inline-field"><span>Wait</span><input class="input input-sm" type="number" name="amount" min="0" max="365" value="<%= cfg.amount %>" style="width:80px" aria-label="Amount"></label>
+        <select class="select select-sm" name="unit" aria-label="Unit" style="width:auto">
+          <% ['minutes', 'hours', 'days'].forEach(function (u) { %><option value="<%= u %>" <%= cfg.unit === u ? 'selected' : '' %>><%= u %></option><% }) %>
+        </select>
+        <label class="switch" data-show-when="unit=days"><input type="checkbox" name="business_days" <%= cfg.business_days ? 'checked' : '' %>><span class="track"></span><span class="small">Business days only</span></label>
+      </div>
+      <p class="help mt-2 mb-0">The next step is then sent in the next allowed sending window.</p>
+    <% } else if (node.type === 'condition') { %>
+      <div class="form-row">
+        <div class="field">
+          <label>If the lead…</label>
+          <select name="kind">
+            <% [['opened', 'Opened an email'], ['clicked', 'Clicked a link'], ['replied', 'Replied'], ['reply_category', 'Replied with category'], ['field', 'Lead field matches'], ['tag', 'Has tag']].forEach(function (k) { %>
+              <option value="<%= k[0] %>" <%= cfg.kind === k[0] ? 'selected' : '' %>><%= k[1] %></option>
+            <% }) %>
+          </select>
+        </div>
+        <div class="field" data-show-when="kind=opened,clicked">
+          <label>In email</label>
+          <select name="ref_node_id">
+            <option value="">Any previous email</option>
+            <% ctx.emailSteps.forEach(function (s) { %><option value="<%= s.id %>" <%= Number(cfg.ref_node_id) === Number(s.id) ? 'selected' : '' %>>Step <%= s.step %></option><% }) %>
+          </select>
+        </div>
+        <div class="field" data-show-when="kind=clicked">
+          <label>Link URL contains <span class="subtle">(optional)</span></label>
+          <input type="text" name="url_contains" value="<%= cfg.url_contains %>" placeholder="pricing">
+        </div>
+        <div class="field" data-show-when="kind=reply_category">
+          <label>Category</label>
+          <select name="category">
+            <% ctx.categories.filter(function (c) { return !['bounce', 'ooo', 'auto_reply'].includes(c.key); }).forEach(function (c) { %><option value="<%= c.key %>" <%= cfg.category === c.key ? 'selected' : '' %>><%= c.label %></option><% }) %>
+          </select>
+        </div>
+        <div class="field" data-show-when="kind=field">
+          <label>Field</label>
+          <input type="text" name="field" value="<%= cfg.field %>" placeholder="industry" list="field-list-<%= node.id %>">
+          <datalist id="field-list-<%= node.id %>">
+            <% ctx.variables.standard.concat(ctx.variables.custom.map(function (f) { return f.key; })).forEach(function (k) { %><option value="<%= k %>"></option><% }) %>
+          </datalist>
+        </div>
+        <div class="field" data-show-when="kind=field">
+          <label>Operator</label>
+          <select name="op">
+            <% [['equals', 'equals'], ['contains', 'contains'], ['empty', 'is empty'], ['not_empty', 'is not empty']].forEach(function (o) { %><option value="<%= o[0] %>" <%= cfg.op === o[0] ? 'selected' : '' %>><%= o[1] %></option><% }) %>
+          </select>
+        </div>
+        <div class="field" data-show-when="kind=field">
+          <label>Value</label>
+          <input type="text" name="value" value="<%= cfg.value %>">
+        </div>
+        <div class="field" data-show-when="kind=tag">
+          <label>Tag</label>
+          <input type="text" name="tag" value="<%= cfg.tag %>" placeholder="vip">
+        </div>
+      </div>
+      <div class="form-row" data-show-when="kind=opened,clicked,replied,reply_category">
+        <div class="field">
+          <label>Wait up to</label>
+          <div class="input-group">
+            <input class="input" type="number" name="window_amount" min="0" max="365" value="<%= cfg.window_amount %>" aria-label="Window amount">
+            <select class="select" name="window_unit" aria-label="Window unit" style="max-width:120px">
+              <% ['minutes', 'hours', 'days'].forEach(function (u) { %><option value="<%= u %>" <%= cfg.window_unit === u ? 'selected' : '' %>><%= u %></option><% }) %>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label>Branching</label>
+          <select name="mode">
+            <option value="immediate" <%= cfg.mode !== 'end' ? 'selected' : '' %>>Go to “Yes” as soon as it happens</option>
+            <option value="end" <%= cfg.mode === 'end' ? 'selected' : '' %>>Decide at the end of the window</option>
+          </select>
+        </div>
+        <div class="field" data-show-when="kind=opened,clicked">
+          <label>&nbsp;</label>
+          <label class="switch"><input type="checkbox" name="count_bots" <%= cfg.count_bots ? 'checked' : '' %>><span class="track"></span><span class="small">Count bot/proxy events</span></label>
+        </div>
+      </div>
+      <div class="alert alert-warning mb-0 small" data-show-when="kind=opened">
+        <%- h.icon('triangle-alert', 'icon-sm') %><div>Open tracking is unreliable: Apple Mail inflates opens and plain-text emails can't be tracked. Prefer click or reply conditions.</div>
+      </div>
+    <% } else if (node.type === 'action') { %>
+      <div class="form-row">
+        <div class="field">
+          <label>Action</label>
+          <select name="kind">
+            <% [['add_tag', 'Add tag'], ['remove_tag', 'Remove tag'], ['move_campaign', 'Move to another campaign'], ['notify', 'Notify campaign owner'], ['stop', 'Stop sequence for this lead']].forEach(function (k) { %>
+              <option value="<%= k[0] %>" <%= cfg.kind === k[0] ? 'selected' : '' %>><%= k[1] %></option>
+            <% }) %>
+          </select>
+        </div>
+        <div class="field" data-show-when="kind=add_tag,remove_tag,notify">
+          <label>Value</label>
+          <input type="text" name="value" value="<%= cfg.value %>" placeholder="Tag name or message">
+        </div>
+        <div class="field" data-show-when="kind=move_campaign">
+          <label>Campaign</label>
+          <select name="campaign_id">
+            <option value="">Choose…</option>
+            <% ctx.otherCampaigns.forEach(function (c) { %><option value="<%= c.id %>" <%= Number(cfg.campaign_id) === Number(c.id) ? 'selected' : '' %>><%= c.name %></option><% }) %>
+          </select>
+        </div>
+      </div>
+    <% } %>
+    </fieldset>
+    <noscript><button class="btn btn-sm mt-2" type="submit">Save</button></noscript>
+  </form>
+  <% } %>
+</div>

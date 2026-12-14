@@ -1,0 +1,368 @@
+<%
+  const base = { ...(filters || {}) }; delete base.page;
+  const fq = h.qs(base);
+  const tid = thread.id;
+  const act = (path) => `/inbox/threads/${tid}/${path}${fq}`;
+  const hx = (path) => `hx-post="${act(path)}" hx-target="#thread-pane" hx-swap="innerHTML"`;
+  const leadName = lead ? ([lead.first_name, lead.last_name].filter(Boolean).join(' ') || lead.email) : (thread.from_name || thread.from_email);
+  const catMap = Object.fromEntries(categories.map((c) => [c.key, c]));
+  const cat = thread.category ? catMap[thread.category] : null;
+  const live = enrollment && ['pending', 'active', 'waiting'].includes(enrollment.status);
+  const paused = enrollment && ['paused_manual', 'paused_ooo', 'error'].includes(enrollment.status);
+  const quickCats = categories.filter((c) => !['bounce', 'auto_reply'].includes(c.key)).slice(0, 9);
+  const kindLabels = { ooo: 'Out of office', auto_reply: 'Auto-reply', left_company: 'Left company', bounce: 'Bounce', unmatched: 'Unmatched' };
+%>
+<article class="thread" data-thread-id="<%= tid %>">
+  <header class="thread-head">
+    <div class="row gap-sm" style="min-width:0">
+      <a class="btn btn-ghost btn-icon btn-sm thread-back" href="/inbox<%= fq %>" data-inbox-back aria-label="Back to list"><%- h.icon('chevron-left') %></a>
+      <div style="min-width:0">
+        <h2 class="thread-title truncate"><%= thread.subject || '(no subject)' %></h2>
+        <div class="row gap-xs row-wrap small subtle">
+          <% if (cat) { %><span class="badge badge-<%= cat.color %>"><span class="dot"></span><%= cat.label %></span><% } %>
+          <% if (thread.needs_review) { %><span class="badge badge-amber">Needs review</span><% } %>
+          <% if (thread.status === 'archived') { %><span class="badge badge-gray">Archived</span><% } %>
+          <span><%- h.icon('at-sign', 'icon-xs') %> <%= mailbox ? mailbox.email : '—' %></span>
+          <% if (campaign) { %><span>· <a href="/campaigns/<%= campaign.id %>"><%= campaign.name %></a></span><% } %>
+        </div>
+      </div>
+    </div>
+    <div class="thread-actions">
+      <% if (canWrite) { %>
+      <form <%- hx('unread') %> method="post" action="<%= act('unread') %>" class="inline-form">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button class="btn btn-ghost btn-icon btn-sm" type="submit" title="Mark unread" aria-label="Mark unread"><%- h.icon('mail') %></button>
+      </form>
+      <% if (thread.status === 'archived') { %>
+        <form <%- hx('unarchive') %> method="post" action="<%= act('unarchive') %>" class="inline-form">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="btn btn-ghost btn-icon btn-sm" type="submit" title="Move to inbox" aria-label="Move to inbox"><%- h.icon('archive-restore') %></button>
+        </form>
+      <% } else { %>
+        <form <%- hx('archive') %> method="post" action="<%= act('archive') %>" class="inline-form">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="btn btn-ghost btn-icon btn-sm" type="submit" title="Archive (e)" aria-label="Archive" data-action="archive"><%- h.icon('archive') %></button>
+        </form>
+      <% } %>
+      <details class="dropdown">
+        <summary class="btn btn-ghost btn-icon btn-sm" title="More actions" aria-label="More actions"><%- h.icon('ellipsis') %></summary>
+        <div class="dropdown-menu">
+          <% if (lead) { %>
+            <% if (live) { %>
+              <form <%- hx('lead/pause') %> method="post" action="<%= act('lead/pause') %>"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="dropdown-item" type="submit"><%- h.icon('pause') %>Pause sequence</button></form>
+            <% } %>
+            <% if (paused) { %>
+              <form <%- hx('lead/resume') %> method="post" action="<%= act('lead/resume') %>"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="dropdown-item" type="submit"><%- h.icon('play') %>Resume sequence</button></form>
+            <% } %>
+            <% if (live || paused) { %>
+              <form <%- hx('lead/stop') %> method="post" action="<%= act('lead/stop') %>" data-confirm="Stop the sequence for this lead?"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="dropdown-item" type="submit"><%- h.icon('square') %>Stop sequence</button></form>
+            <% } %>
+            <form <%- hx('lead/meeting') %> method="post" action="<%= act('lead/meeting') %>" data-confirm="Mark a meeting as booked? This stops all of this lead's sequences."><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="dropdown-item" type="submit"><%- h.icon('calendar-check') %>Meeting booked</button></form>
+            <div class="dropdown-divider"></div>
+          <% } %>
+          <button class="dropdown-item" type="button" data-open-modal="forward-modal-<%= tid %>"><%- h.icon('forward') %>Forward…</button>
+        </div>
+      </details>
+      <% } %>
+    </div>
+  </header>
+
+  <% if (canWrite) { %>
+  <div class="cat-bar" role="group" aria-label="Set category">
+    <% quickCats.forEach(function (c, i) { %>
+      <form <%- hx('category') %> method="post" action="<%= act('category') %>" class="inline-form">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="category" value="<%= c.key %>">
+        <button type="submit" class="cat-pill cat-pill-<%= c.color %> <%= thread.category === c.key ? 'active' : '' %>" data-cat-index="<%= i + 1 %>" title="<%= c.label %> (<%= i + 1 %>)">
+          <span class="cat-dot cat-<%= c.color %>"></span><%= c.label %>
+        </button>
+      </form>
+    <% }) %>
+  </div>
+  <% } %>
+
+  <div class="thread-body">
+    <div class="thread-main" id="thread-scroll">
+      <div class="messages">
+        <% messages.forEach(function (item) { const m = item.m; %>
+          <% if (item.dir === 'in') {
+               const sender = m.from_name || m.from_email;
+               const full = (m.text_body || '').trim();
+               const short = (m.reply_text || '').trim();
+               const hasQuoted = short && full && full.length > short.length + 20;
+          %>
+            <div class="msg msg-in <%= m.kind !== 'reply' ? 'msg-auto' : '' %>" id="msg-in-<%= m.id %>">
+              <div class="msg-head">
+                <span class="avatar"><%= h.initials(m.from_name, m.from_email) %></span>
+                <div class="grow" style="min-width:0">
+                  <div class="row gap-xs row-wrap">
+                    <strong class="truncate"><%= sender %></strong>
+                    <% if (m.from_name) { %><span class="subtle small truncate">&lt;<%= m.from_email %>&gt;</span><% } %>
+                    <% if (kindLabels[m.kind]) { %><span class="badge badge-sm badge-gray"><%= kindLabels[m.kind] %></span><% } %>
+                    <% if (m.folder && !/^inbox$/i.test(m.folder)) { %><span class="badge badge-sm badge-amber" title="Found in <%= m.folder %>">Spam folder</span><% } %>
+                    <% if (m.match_confidence === 'low') { %><span class="badge badge-sm badge-amber" title="Matched by sender only">Low-confidence match</span><% } %>
+                  </div>
+                  <div class="small subtle">to <%= m.to_email || (mailbox && mailbox.email) %></div>
+                </div>
+                <time class="small subtle nowrap" title="<%= h.dateTime(m.received_at) %>"><%= h.dateTime(m.received_at) %></time>
+              </div>
+              <% if (m.kind === 'bounce') { %>
+                <div class="alert alert-danger mb-0">
+                  <%- h.icon('mail-x') %>
+                  <div><div class="alert-title">Delivery failed<%= m.dsn_status ? ' · ' + m.dsn_status : '' %></div>
+                  <div class="small"><%= m.dsn_recipient || '' %> <%= m.dsn_diagnostic ? '— ' + m.dsn_diagnostic : '' %></div></div>
+                </div>
+              <% } else { %>
+                <% if (m.kind === 'ooo') { %>
+                  <div class="msg-note"><%- h.icon('plane', 'icon-sm') %>
+                    <% if (m.ooo_return_at) { %>Back on <strong><%= h.date(m.ooo_return_at) %></strong>.<% } else { %>No return date found.<% } %>
+                    <% if (enrollment && enrollment.status === 'paused_ooo') { %> Sequence paused until <strong><%= h.dateTime(enrollment.resume_at) %></strong>.<% } %>
+                  </div>
+                <% } %>
+                <div class="msg-text"><%= short || full || '(empty message)' %></div>
+                <% if (hasQuoted) { %>
+                  <details class="msg-more"><summary>Show quoted text</summary><div class="msg-text msg-quoted"><%= full %></div></details>
+                <% } %>
+                <% if (m.html_body) { %>
+                  <details class="msg-more">
+                    <summary>View original formatting</summary>
+                    <div class="row gap-sm small mt-2 mb-2">
+                      <a href="/inbox/messages/<%= m.id %>/body?images=1" target="frame-<%= m.id %>"><%- h.icon('image', 'icon-xs') %> Load images</a>
+                      <span class="subtle">Remote images are blocked by default to prevent tracking.</span>
+                    </div>
+                    <iframe class="msg-frame" name="frame-<%= m.id %>" title="Original message" loading="lazy" sandbox="allow-popups allow-popups-to-escape-sandbox" src="/inbox/messages/<%= m.id %>/body"></iframe>
+                  </details>
+                <% } %>
+                <% const atts = (function () { try { return JSON.parse(m.attachments_json || '[]'); } catch (e) { return []; } })(); %>
+                <% if (atts.length) { %>
+                  <div class="row gap-xs row-wrap mt-2"><% atts.forEach(function (a) { %><span class="chip"><%- h.icon('paperclip', 'icon-xs') %><%= a.filename || a.contentType %></span><% }) %></div>
+                <% } %>
+              <% } %>
+            </div>
+          <% } else { %>
+            <div class="msg msg-out" id="msg-out-<%= m.id %>">
+              <div class="msg-head">
+                <span class="avatar avatar-out"><%- h.icon(m.kind === 'manual' ? 'corner-up-left' : 'send', 'icon-sm') %></span>
+                <div class="grow" style="min-width:0">
+                  <div class="row gap-xs row-wrap">
+                    <strong><%= m.kind === 'manual' ? (item.by || 'You') : (mailbox ? (mailbox.display_name || mailbox.email) : 'Campaign') %></strong>
+                    <% if (m.kind === 'campaign') { %>
+                      <span class="badge badge-sm badge-blue">Step <%= item.step || '?' %><%= item.variant ? ' · ' + item.variant : '' %></span>
+                    <% } else if (m.kind === 'manual') { %>
+                      <span class="badge badge-sm badge-purple">Manual</span>
+                    <% } %>
+                    <% if (m.opened_at) { %><span class="badge badge-sm badge-teal" title="First opened <%= h.dateTime(m.opened_at) %>">Opened</span><% } %>
+                    <% if (m.clicked_at) { %><span class="badge badge-sm badge-teal">Clicked</span><% } %>
+                  </div>
+                  <div class="small subtle truncate">to <%= m.to_email %> · <%= m.subject %></div>
+                </div>
+                <time class="small subtle nowrap"><%= h.dateTime(m.sent_at) %></time>
+              </div>
+              <% if (m.kind === 'campaign') { %>
+                <details class="msg-more"><summary>Show message</summary><div class="msg-text"><%= m.body_text || '' %></div></details>
+              <% } else { %>
+                <div class="msg-text"><%= m.body_text || '' %></div>
+              <% } %>
+            </div>
+          <% } %>
+        <% }) %>
+      </div>
+
+      <% if (notes.length) { %>
+        <div class="notes">
+          <% notes.forEach(function (n) { %>
+            <div class="note">
+              <div class="row gap-xs small"><%- h.icon('sticky-note', 'icon-xs') %><strong><%= n.user_name || n.user_email || 'Someone' %></strong><span class="subtle">· internal note · <%= h.timeAgo(n.created_at) %></span></div>
+              <div class="msg-text mt-1"><%= n.body %></div>
+            </div>
+          <% }) %>
+        </div>
+      <% } %>
+
+      <% if (canWrite) { %>
+      <div class="composer" id="composer">
+        <div class="tabs composer-tabs" data-tabs="#composer">
+          <button class="tab active" type="button" data-tab="reply"><%- h.icon('reply', 'icon-sm') %>Reply</button>
+          <button class="tab" type="button" data-tab="note"><%- h.icon('sticky-note', 'icon-sm') %>Internal note</button>
+        </div>
+        <div data-panel="reply">
+          <form <%- hx('reply') %> method="post" action="<%= act('reply') %>" hx-disabled-elt="find button[type=submit]">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <div class="small subtle mb-2">
+              From <strong><%= mailbox ? mailbox.email : '' %></strong> to <strong><%= (lastInbound && lastInbound.from_email) || (lead && lead.email) || '' %></strong>
+            </div>
+            <textarea class="textarea" id="reply-body" name="body" rows="5" placeholder="Write your reply…  (press r to focus)" required></textarea>
+            <div class="composer-foot">
+              <div class="row gap-lg row-wrap">
+                <label class="check small"><input type="checkbox" name="quote" checked>Quote previous message</label>
+                <label class="check small"><input type="checkbox" name="signature" <%= mailbox && mailbox.signature_text ? 'checked' : '' %>>Add signature</label>
+                <% if (snippets.length) { %>
+                  <select class="select select-sm" id="snippet-picker" data-thread="<%= tid %>" aria-label="Insert snippet" style="width:auto">
+                    <option value="">Insert snippet…</option>
+                    <% snippets.forEach(function (s) { %><option value="<%= s.id %>"><%= s.name %></option><% }) %>
+                  </select>
+                <% } %>
+              </div>
+              <button class="btn btn-primary" type="submit"><span class="btn-spinner"></span><%- h.icon('send') %>Send reply</button>
+            </div>
+          </form>
+        </div>
+        <div data-panel="note" hidden>
+          <form <%- hx('note') %> method="post" action="<%= act('note') %>">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <textarea class="textarea" name="body" rows="3" placeholder="Visible to your team only" required></textarea>
+            <div class="composer-foot"><span class="small subtle">Notes are never sent to the lead.</span><button class="btn" type="submit">Add note</button></div>
+          </form>
+        </div>
+      </div>
+      <% } %>
+    </div>
+
+    <aside class="thread-side" aria-label="Lead details">
+      <% if (lead) { %>
+        <div class="side-section">
+          <div class="row gap-sm">
+            <span class="avatar avatar-lg"><%= h.initials(leadName, lead.email) %></span>
+            <div style="min-width:0">
+              <div class="bold truncate"><%= leadName %></div>
+              <div class="small subtle truncate"><%= [lead.title, lead.company].filter(Boolean).join(' · ') || '—' %></div>
+            </div>
+          </div>
+          <dl class="side-kv mt-3">
+            <dt><%- h.icon('mail', 'icon-xs') %></dt><dd class="row gap-xs"><span class="truncate"><%= lead.email %></span><button class="btn btn-ghost btn-xs" type="button" data-copy="<%= lead.email %>" aria-label="Copy email"><%- h.icon('copy', 'icon-xs') %></button></dd>
+            <% if (lead.website) { %><dt><%- h.icon('globe', 'icon-xs') %></dt><dd class="truncate"><%= lead.website %></dd><% } %>
+            <% if (lead.phone) { %><dt><%- h.icon('phone', 'icon-xs') %></dt><dd><%= lead.phone %></dd><% } %>
+            <% if (lead.city || lead.country) { %><dt><%- h.icon('map-pin', 'icon-xs') %></dt><dd><%= [lead.city, lead.country].filter(Boolean).join(', ') %></dd><% } %>
+            <% if (lead.timezone) { %><dt><%- h.icon('clock', 'icon-xs') %></dt><dd><%= lead.timezone %></dd><% } %>
+          </dl>
+          <a class="small" href="/leads/<%= lead.id %>">Open lead profile →</a>
+        </div>
+
+        <div class="side-section">
+          <div class="side-title">Sequence</div>
+          <% if (enrollment && campaign) { %>
+            <div class="row-between">
+              <a class="truncate" href="/campaigns/<%= campaign.id %>"><%= campaign.name %></a>
+              <%- h.badge(enrollment.status) %>
+            </div>
+            <div class="small subtle mt-1"><%= h.plural(enrollment.steps_sent, 'step') %> sent<% if (enrollment.stop_reason) { %> · <%= h.label(enrollment.stop_reason) %><% } %></div>
+            <% if (enrollment.status === 'paused_ooo' && enrollment.resume_at) { %><div class="small mt-1">Resumes <%= h.dateTime(enrollment.resume_at) %></div><% } %>
+            <% if (canWrite) { %>
+            <div class="row gap-xs row-wrap mt-2">
+              <% if (live) { %><form <%- hx('lead/pause') %> method="post" action="<%= act('lead/pause') %>" class="inline-form"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-xs" type="submit"><%- h.icon('pause', 'icon-xs') %>Pause</button></form><% } %>
+              <% if (paused) { %><form <%- hx('lead/resume') %> method="post" action="<%= act('lead/resume') %>" class="inline-form"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-xs" type="submit"><%- h.icon('play', 'icon-xs') %>Resume</button></form><% } %>
+              <% if (live || paused) { %><form <%- hx('lead/stop') %> method="post" action="<%= act('lead/stop') %>" class="inline-form" data-confirm="Stop the sequence for this lead?"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-xs" type="submit"><%- h.icon('square', 'icon-xs') %>Stop</button></form><% } %>
+              <% if (enrollment.status !== 'meeting_booked') { %><form <%- hx('lead/meeting') %> method="post" action="<%= act('lead/meeting') %>" class="inline-form" data-confirm="Mark a meeting as booked? This stops all of this lead's sequences."><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-xs btn-soft" type="submit"><%- h.icon('calendar-check', 'icon-xs') %>Meeting booked</button></form><% } %>
+            </div>
+            <% } %>
+          <% } else { %>
+            <div class="small subtle">Not linked to a campaign.</div>
+          <% } %>
+        </div>
+
+        <% if (altContacts.length) { %>
+          <div class="side-section side-highlight">
+            <div class="side-title"><%- h.icon('user-plus', 'icon-xs') %> Suggested contacts</div>
+            <p class="small subtle mb-2">Found in an out-of-office or referral reply.</p>
+            <% altContacts.forEach(function (c) { %>
+              <div class="row-between gap-sm mb-1">
+                <span class="small truncate"><%= c.email %></span>
+                <% if (canWrite) { %>
+                <form <%- hx('add-contact') %> method="post" action="<%= act('add-contact') %>" class="inline-form">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="email" value="<%= c.email %>">
+                  <button class="btn btn-xs btn-soft" type="submit"><%= campaign ? 'Add to campaign' : 'Save lead' %></button>
+                </form>
+                <% } %>
+              </div>
+            <% }) %>
+          </div>
+        <% } %>
+
+        <div class="side-section">
+          <div class="side-title">Assigned to</div>
+          <form <%- hx('assign') %> method="post" action="<%= act('assign') %>" hx-trigger="change">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <select class="select select-sm" name="user_id" aria-label="Assign conversation" <%= canWrite ? '' : 'disabled' %>>
+              <option value="">Unassigned</option>
+              <% users.forEach(function (u) { %><option value="<%= u.id %>" <%= Number(thread.assigned_user_id) === Number(u.id) ? 'selected' : '' %>><%= u.name || u.email %><%= Number(u.id) === Number(user.id) ? ' (me)' : '' %></option><% }) %>
+            </select>
+            <noscript><button class="btn btn-xs mt-1" type="submit">Save</button></noscript>
+          </form>
+        </div>
+
+        <div class="side-section">
+          <div class="side-title">Tags</div>
+          <div class="row gap-xs row-wrap mb-2">
+            <% if (!tags.length) { %><span class="small subtle">No tags</span><% } %>
+            <% tags.forEach(function (tg) { %>
+              <span class="chip"><%= tg %>
+                <% if (canWrite) { %>
+                <form <%- hx('untag') %> method="post" action="<%= act('untag') %>" class="inline-form">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="tag" value="<%= tg %>">
+                  <button type="submit" aria-label="Remove tag <%= tg %>"><%- h.icon('x', 'icon-xs') %></button>
+                </form>
+                <% } %>
+              </span>
+            <% }) %>
+          </div>
+          <% if (canWrite) { %>
+          <form <%- hx('tag') %> method="post" action="<%= act('tag') %>" class="input-group">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <input class="input input-sm" type="text" name="tag" placeholder="Add tag" maxlength="64" required>
+            <button class="btn btn-sm" type="submit" aria-label="Add tag"><%- h.icon('plus', 'icon-sm') %></button>
+          </form>
+          <% } %>
+        </div>
+
+        <% const customKeys = Object.keys(custom || {}).filter((k) => custom[k] !== '' && custom[k] !== null); %>
+        <% if (customKeys.length) { %>
+          <div class="side-section">
+            <div class="side-title">Fields</div>
+            <dl class="kv small" style="grid-template-columns:110px minmax(0,1fr)">
+              <% customKeys.slice(0, 12).forEach(function (k) { %><dt class="truncate"><%= h.label(k) %></dt><dd><%= h.truncate(String(custom[k]), 120) %></dd><% }) %>
+            </dl>
+          </div>
+        <% } %>
+
+        <% if (events.length) { %>
+          <div class="side-section">
+            <div class="side-title">Activity</div>
+            <div class="timeline">
+              <% events.forEach(function (ev) {
+                   const map = { sent: ['send', 'blue'], reply: ['reply', 'green'], bounce: ['mail-x', 'red'], soft_bounce: ['mail-x', 'amber'], click: ['mouse-pointer-click', 'teal'], unsubscribe: ['ban', 'red'], ooo: ['plane', 'amber'], auto_reply: ['bot', 'amber'], meeting: ['calendar-check', 'teal'], status: ['refresh-cw', 'purple'] };
+                   const ic = map[ev.type] || ['dot', 'blue'];
+                   let meta = {}; try { meta = JSON.parse(ev.meta_json || '{}') || {}; } catch (e) {}
+                   let label = h.label(ev.type);
+                   if (ev.type === 'status' && meta.to) label = meta.recategorized ? 'Recategorized → ' + h.label(meta.to) : 'Status → ' + h.label(meta.to);
+                   if (ev.type === 'reply' && meta.category) label = 'Replied · ' + h.label(meta.category);
+              %>
+                <div class="timeline-item">
+                  <span class="timeline-dot <%= ic[1] %>"><%- h.icon(ic[0]) %></span>
+                  <div class="timeline-title small"><%= label %></div>
+                  <div class="timeline-meta"><%= h.timeAgo(ev.occurred_at) %></div>
+                </div>
+              <% }) %>
+            </div>
+          </div>
+        <% } %>
+      <% } else { %>
+        <div class="side-section"><div class="small subtle">This sender is not a known lead.</div></div>
+      <% } %>
+    </aside>
+  </div>
+
+  <% if (canWrite) { %>
+  <dialog class="modal" id="forward-modal-<%= tid %>" aria-labelledby="fwd-title-<%= tid %>">
+    <form <%- hx('forward') %> method="post" action="<%= act('forward') %>">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="modal-header"><div class="modal-title" id="fwd-title-<%= tid %>">Forward conversation</div><button class="btn btn-ghost btn-icon btn-sm" type="button" data-close-modal aria-label="Close"><%- h.icon('x') %></button></div>
+      <div class="modal-body">
+        <div class="field"><label for="fwd-to-<%= tid %>">To</label><input id="fwd-to-<%= tid %>" type="email" name="to" required placeholder="colleague@company.com"></div>
+        <div class="field"><label for="fwd-note-<%= tid %>">Note</label><textarea id="fwd-note-<%= tid %>" name="note" rows="3" placeholder="Optional message"></textarea></div>
+        <p class="small subtle mb-0">Sent from <%= mailbox ? mailbox.email : '' %> with the latest reply included.</p>
+      </div>
+      <div class="modal-footer"><button class="btn" type="button" data-close-modal>Cancel</button><button class="btn btn-primary" type="submit" data-close-modal-after><%- h.icon('forward') %>Forward</button></div>
+    </form>
+  </dialog>
+  <% } %>
+</article>

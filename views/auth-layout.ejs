@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="<%= typeof csrfToken !== 'undefined' ? csrfToken : '' %>">
+  <meta name="color-scheme" content="light dark">
+  <title><%= typeof title !== 'undefined' && title ? title + ' · Mailer' : 'Mailer' %></title>
+  <link rel="icon" href="/public/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/public/css/app.css">
+  <script src="/public/js/theme.js"></script>
+</head>
+<body>
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <span class="brand-mark"><%- h.icon('send') %></span>
+        <span class="brand-name" style="font-size:19px">Mailer</span>
+      </div>
+      <%- body %>
+    </div>
+  </div>
+  <% (typeof flash !== 'undefined' ? flash : []).forEach(function (f) { %>
+    <div data-flash data-type="<%= f.type %>" data-message="<%= f.message %>" hidden></div>
+  <% }) %>
+  <div class="toasts" role="status" aria-live="polite"></div>
+  <script src="/public/js/app.js"></script>
+</body>
+</html>

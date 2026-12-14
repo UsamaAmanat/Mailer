@@ -1,0 +1,90 @@
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Warm-up</h1>
+    <p class="page-subtitle">Your mailboxes exchange natural conversations, get opened, rescued from spam and replied to.</p>
+  </div>
+</div>
+
+<%- include('_nav') %>
+
+<div class="alert alert-info">
+  <%- h.icon('info') %>
+  <div>Self-hosted warm-up builds history between <strong>your own</strong> mailboxes and seed accounts. It works best across different domains and providers (add Gmail/Yahoo <a href="/deliverability/seeds">seed accounts</a>). Mailboxes on the same server share an IP, so it mainly builds domain and mailbox reputation — keep campaign volumes low and ramp slowly.</div>
+</div>
+
+<div class="grid grid-4 mb-4">
+  <div class="stat"><div class="stat-icon purple"><%- h.icon('flame') %></div><div class="stat-label">Mailboxes warming</div><div class="stat-value"><%= totals.on %></div><div class="stat-sub">of <%= rows.length %></div></div>
+  <div class="stat"><div class="stat-icon"><%- h.icon('send') %></div><div class="stat-label">Warm-up sent (14d)</div><div class="stat-value"><%= h.num(totals.sent) %></div></div>
+  <div class="stat"><div class="stat-icon green"><%- h.icon('inbox') %></div><div class="stat-label">Inbox rate</div><div class="stat-value"><%= h.pct(totals.inbox, totals.inbox + totals.spam) %></div><div class="stat-sub"><%= totals.spam %> rescued from spam</div></div>
+  <div class="stat"><div class="stat-icon teal"><%- h.icon('sprout') %></div><div class="stat-label">Seed accounts</div><div class="stat-value"><%= seedCount %></div><div class="stat-sub"><a href="/deliverability/seeds">Manage</a></div></div>
+</div>
+
+<div class="card mb-4">
+  <% if (!rows.length) { %>
+    <div class="card-body"><%- include('../partials/empty', { icon: 'flame', title: 'No mailboxes', text: 'Connect mailboxes to start warming them up.' }) %></div>
+  <% } else { %>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Mailbox</th><th>Warm-up</th><th>Ramp</th><th class="num">Sent / received (14d)</th><th style="min-width:160px">Inbox vs spam</th><% if (isAdmin) { %><th class="w-1">Settings</th><% } %></tr></thead>
+      <tbody>
+      <% rows.forEach(function (r) { const checked = r.s.inbox + r.s.spam; const inboxPct = checked ? Math.round(r.s.inbox * 100 / checked) : 0; %>
+        <tr>
+          <td><a class="table-link" href="/mailboxes/<%= r.id %>"><%= r.email %></a><span class="cell-sub"><%- h.badge(r.status) %></span></td>
+          <td><%- r.warmup_enabled ? h.badge('active', 'On') : h.badge('disabled', 'Off') %></td>
+          <td class="small"><% if (r.warmup_enabled) { %>Day <%= r.day %> · <strong><%= r.quota %></strong>/<%= r.warmup_daily_target %> per day<% } else { %><span class="subtle">—</span><% } %></td>
+          <td class="num"><%= r.s.sent %> / <%= r.s.received %></td>
+          <td>
+            <% if (checked) { %>
+              <div class="split-bar" title="<%= r.s.inbox %> inbox · <%= r.s.spam %> spam"><span class="in" style="width:<%= inboxPct %>%"></span><span class="sp" style="width:<%= 100 - inboxPct %>%"></span></div>
+              <div class="small subtle mt-1"><%= inboxPct %>% inbox<% if (r.s.pending) { %> · <%= r.s.pending %> pending<% } %></div>
+            <% } else { %><span class="small subtle"><%= r.s.pending ? r.s.pending + ' pending' : 'No data yet' %></span><% } %>
+          </td>
+          <% if (isAdmin) { %>
+          <td>
+            <form method="post" action="/deliverability/warmup/<%= r.id %>" class="row nowrap">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <input class="input input-sm" type="number" name="target" min="1" max="100" value="<%= r.warmup_daily_target %>" style="width:70px" aria-label="Daily target">
+              <% if (r.warmup_enabled) { %>
+                <button class="btn btn-sm" name="enabled" value="1" type="submit">Save</button>
+                <button class="btn btn-sm btn-ghost" name="enabled" value="0" type="submit">Turn off</button>
+              <% } else { %>
+                <button class="btn btn-sm btn-soft" name="enabled" value="1" type="submit"><%- h.icon('flame', 'icon-xs') %>Enable</button>
+              <% } %>
+            </form>
+          </td>
+          <% } %>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table>
+  </div>
+  <% } %>
+</div>
+
+<div class="card">
+  <div class="card-header"><div class="card-title"><%- h.icon('history') %>Recent warm-up activity</div></div>
+  <% if (!recent.length) { %>
+    <div class="card-body small muted">Nothing sent yet. Warm-up runs every 15 minutes during the day (08:00–19:00 mailbox time).</div>
+  <% } else { %>
+  <div class="table-wrap"><table class="table table-compact">
+    <thead><tr><th>Sent</th><th>From</th><th>To</th><th class="hide-sm">Subject</th><th>Result</th></tr></thead>
+    <tbody>
+    <% recent.forEach(function (w) { %>
+      <tr>
+        <td class="small nowrap"><%= h.timeAgo(w.sent_at) %></td>
+        <td class="small"><%= w.from_email %></td>
+        <td class="small"><%= w.to_email %><% if (w.is_reply) { %> <span class="badge badge-blue badge-sm">reply</span><% } %></td>
+        <td class="small hide-sm"><%= h.truncate(w.subject, 50) %></td>
+        <td>
+          <% if (w.landed_folder === 'inbox') { %><span class="badge badge-green">Inbox</span>
+          <% } else if (w.landed_folder === 'spam') { %><span class="badge badge-amber">Spam → rescued</span>
+          <% } else if (w.landed_folder === 'missing') { %><span class="badge badge-red">Missing</span>
+          <% } else { %><span class="badge badge-gray">Pending</span><% } %>
+          <% if (w.replied_at) { %><span class="badge badge-teal">Replied</span><% } %>
+        </td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table></div>
+  <% } %>
+</div>

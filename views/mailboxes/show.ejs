@@ -1,0 +1,268 @@
+<%
+  const scoreColor = (s) => s >= 80 ? 'var(--green)' : s >= 60 ? 'var(--amber)' : 'var(--red)';
+  const statusIcon = { pass: ['circle-check', 'ok-icon'], warn: ['triangle-alert', 'warn-icon'], fail: ['circle-x', 'err-icon'], error: ['circle-x', 'err-icon'], unknown: ['circle-help', 'info-icon'] };
+  const bounceRate7 = stats.totals.sent7 ? stats.totals.bounced7 / stats.totals.sent7 : 0;
+  const tabs = isAdmin ? [['overview', 'Overview', 'activity'], ['settings', 'Settings', 'settings'], ['connection', 'Connection', 'server'], ['access', 'Access', 'users-round']] : [['overview', 'Overview', 'activity']];
+  const chart = {
+    type: 'line',
+    data: { labels: stats.labels.map((d) => d.slice(5)), datasets: [
+      { label: 'Sent', data: stats.sent, colorVar: '--primary' },
+      { label: 'Replies', data: stats.replies, colorVar: '--teal' },
+      { label: 'Bounces', data: stats.bounced, colorVar: '--red', fill: false },
+    ] },
+  };
+%>
+<div class="breadcrumb"><a href="/mailboxes">Mailboxes</a><%- h.icon('chevron-right', 'icon-xs') %><span><%= mb.email %></span></div>
+<div class="page-header">
+  <div>
+    <h1 class="page-title"><%= mb.email %> <%- h.badge(mb.status) %></h1>
+    <p class="page-subtitle"><%= mb.display_name %> · <%= presets[mb.provider] ? presets[mb.provider].label : mb.provider %><% if (domain) { %> · <a href="/deliverability/domains/<%= domain.id %>"><%= domain.name %></a><% } %></p>
+  </div>
+  <% if (isAdmin) { %>
+  <div class="page-actions">
+    <button class="btn" type="button" hx-post="/mailboxes/<%= mb.id %>/test" hx-target="#test-result" hx-indicator="#hdr-test"><span id="hdr-test" class="row gap-sm"><span class="btn-spinner"></span><%- h.icon('plug-zap') %>Test</span></button>
+    <form method="post" action="/mailboxes/<%= mb.id %>/status" class="inline-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <% if (mb.status === 'warming') { %>
+        <button class="btn btn-primary" name="action" value="activate" data-confirm="Skip the remaining warming period and allow campaigns to use this mailbox now?"><%- h.icon('play') %>Activate now</button>
+      <% } else if (mb.status === 'active') { %>
+        <button class="btn" name="action" value="pause"><%- h.icon('pause') %>Pause</button>
+      <% } else if (mb.status === 'paused' || mb.status === 'error' || mb.status === 'disabled') { %>
+        <button class="btn btn-primary" name="action" value="resume"><%- h.icon('play') %>Resume</button>
+      <% } %>
+    </form>
+    <details class="dropdown">
+      <summary class="btn btn-icon" aria-label="More actions"><%- h.icon('ellipsis') %></summary>
+      <div class="dropdown-menu">
+        <form method="post" action="/mailboxes/<%= mb.id %>/status">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <% if (mb.status !== 'warming') { %><button class="dropdown-item" name="action" value="warm"><%- h.icon('flame') %>Restart warming period</button><% } %>
+          <% if (mb.status !== 'disabled') { %><button class="dropdown-item" name="action" value="disable" data-confirm="Disable this mailbox? It will stop sending and syncing."><%- h.icon('power') %>Disable</button><% } %>
+        </form>
+        <div class="dropdown-divider"></div>
+        <form method="post" action="/mailboxes/<%= mb.id %>/delete" data-confirm="Remove <%= mb.email %>? Sent history is kept, but the mailbox and its credentials are deleted.">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="dropdown-item danger" type="submit" <%= liveEnrollments ? 'disabled title="Has active leads"' : '' %>><%- h.icon('trash-2') %>Delete mailbox</button>
+        </form>
+      </div>
+    </details>
+  </div>
+  <% } %>
+</div>
+
+<div id="test-result" aria-live="polite"></div>
+
+<% if (mb.last_error && ['error', 'paused'].includes(mb.status)) { %>
+  <div class="alert alert-<%= mb.status === 'error' ? 'danger' : 'warning' %>"><%- h.icon('circle-alert') %><div><div class="alert-title"><%= mb.status === 'error' ? 'Sending error' : 'Paused' %></div><%= mb.last_error %> <span class="subtle"><%= h.timeAgo(mb.last_error_at) %></span></div></div>
+<% } %>
+<% if (mb.imap_last_error) { %>
+  <div class="alert alert-warning"><%- h.icon('inbox') %><div><div class="alert-title">IMAP problem — replies may not be detected</div><span class="mono small"><%= mb.imap_last_error %></span></div></div>
+<% } %>
+<% if (mb.status === 'warming') { %>
+  <div class="alert alert-info"><%- h.icon('flame') %><div>Warming until <strong><%= h.date(mb.warming_until) %></strong> (<%= h.timeAgo(mb.warming_until) %>). Campaigns will start using this mailbox afterwards, ramping from <%= mb.ramp_start %>/day.</div></div>
+<% } %>
+
+<nav class="tabs" aria-label="Mailbox sections">
+  <% tabs.forEach(function (t) { %>
+    <a class="tab <%= tab === t[0] ? 'active' : '' %>" href="/mailboxes/<%= mb.id %><%= t[0] === 'overview' ? '' : '?tab=' + t[0] %>"><%- h.icon(t[2], 'icon-sm') %><%= t[1] %></a>
+  <% }) %>
+</nav>
+
+<% if (tab === 'overview') { %>
+  <div class="grid grid-4 mb-4">
+    <div class="stat">
+      <div class="stat-icon"><%- h.icon('send') %></div>
+      <div class="stat-label">Sent today</div>
+      <div class="stat-value"><%= sentToday %><span class="subtle" style="font-size:15px"> / <%= effectiveLimit %></span></div>
+      <div class="stat-sub"><%= mb.ramp_enabled && effectiveLimit < mb.daily_limit && mb.status === 'active' ? `Ramping up to ${mb.daily_limit}/day` : `Daily limit ${mb.daily_limit}` %></div>
+    </div>
+    <div class="stat">
+      <div class="stat-icon teal"><%- h.icon('reply') %></div>
+      <div class="stat-label">Replies (7 days)</div>
+      <div class="stat-value"><%= stats.totals.replies7 %></div>
+      <div class="stat-sub"><%= h.pct(stats.totals.replies7, stats.totals.sent7) %> of <%= stats.totals.sent7 %> sent</div>
+    </div>
+    <div class="stat">
+      <div class="stat-icon <%= bounceRate7 > 0.05 ? 'red' : bounceRate7 > 0.02 ? 'amber' : 'green' %>"><%- h.icon('mail-x') %></div>
+      <div class="stat-label">Bounce rate (7 days)</div>
+      <div class="stat-value"><%= h.pct(stats.totals.bounced7, stats.totals.sent7) %></div>
+      <div class="stat-sub"><%= stats.totals.bounced7 %> bounced · auto-pause above 5%</div>
+    </div>
+    <div class="stat row gap-lg">
+      <div class="score-ring" style="--v:<%= health.score %>;--c:<%= scoreColor(health.score) %>"><span><%= health.score %></span></div>
+      <div><div class="stat-label">Health score</div><div class="stat-sub">See breakdown below</div></div>
+    </div>
+  </div>
+
+  <div class="grid grid-sidebar">
+    <div class="stack">
+      <div class="card">
+        <div class="card-header"><div class="card-title"><%- h.icon('activity') %>Last 30 days</div><span class="subtle small"><%= stats.totals.sent30 %> sent · <%= stats.totals.replies30 %> replies · <%= stats.totals.bounced30 %> bounces</span></div>
+        <div class="card-body"><div class="chart-box"><canvas data-chart data-chart-src="#mb-chart" aria-label="Sends, replies and bounces over 30 days"></canvas></div></div>
+        <script type="application/json" id="mb-chart"><%- h.json(chart) %></script>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><div class="card-title"><%- h.icon('gauge') %>Health breakdown</div></div>
+        <div class="card-body flush">
+          <ul class="check-list factor-list">
+            <% health.factors.forEach(function (f) { const ic = statusIcon[f.status] || statusIcon.unknown; %>
+              <li>
+                <%- h.icon(ic[0], ic[1]) %>
+                <div class="grow">
+                  <div class="row-between"><strong><%= f.label %></strong><span class="mono small"><%= f.points %>/<%= f.max %></span></div>
+                  <div class="small muted"><%= f.message %></div>
+                  <% if (f.fix) { %><div class="small mt-1"><span class="subtle">Fix:</span> <code class="break"><%= f.fix %></code></div><% } %>
+                </div>
+              </li>
+            <% }) %>
+          </ul>
+        </div>
+      </div>
+
+      <% if (failedRecent.length) { %>
+      <div class="card">
+        <div class="card-header"><div class="card-title"><%- h.icon('triangle-alert') %>Recent failures</div></div>
+        <div class="table-wrap"><table class="table table-compact">
+          <thead><tr><th>Recipient</th><th>Status</th><th>Error</th><th>When</th></tr></thead>
+          <tbody>
+          <% failedRecent.forEach(function (m) { %>
+            <tr><td class="small"><%= m.to_email %></td><td><%- h.badge(m.status) %><% if (m.bounce_type) { %> <span class="badge badge-red"><%= m.bounce_type %> bounce</span><% } %></td><td class="small mono break"><%= h.truncate(m.error, 120) %></td><td class="small nowrap"><%= h.timeAgo(m.updated_at) %></td></tr>
+          <% }) %>
+          </tbody>
+        </table></div>
+      </div>
+      <% } %>
+    </div>
+
+    <div class="stack">
+      <div class="card">
+        <div class="card-header"><div class="card-title"><%- h.icon('flame') %>Warm-up</div><%- mb.warmup_enabled ? h.badge('active', 'On') : h.badge('disabled', 'Off') %></div>
+        <div class="card-body">
+          <% if (mb.warmup_enabled) { %>
+            <dl class="kv">
+              <dt>Ramp day</dt><dd><%= rampDay %></dd>
+              <dt>Today's target</dt><dd><%= warmupQuota %> / <%= mb.warmup_daily_target %></dd>
+              <dt>Sent (14d)</dt><dd><%= warm.sent %></dd>
+              <dt>Received (14d)</dt><dd><%= warm.received %></dd>
+              <dt>Inbox rate</dt><dd><%= h.pct(warm.inbox, warm.inbox + warm.spam) %> <span class="subtle small">(<%= warm.spam %> rescued from spam)</span></dd>
+            </dl>
+          <% } else { %>
+            <p class="muted small mb-0">Warm-up is off. Enable it in Settings to exchange natural emails with your other mailboxes and seed accounts.</p>
+          <% } %>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><div class="card-title"><%- h.icon('send') %>Campaigns</div></div>
+        <% if (campaigns.length) { %>
+          <div class="list">
+            <% campaigns.forEach(function (c) { %><a class="list-item" href="/campaigns/<%= c.id %>"><span class="grow truncate"><%= c.name %></span><%- h.badge(c.status) %></a><% }) %>
+          </div>
+        <% } else { %><div class="card-body small muted">Not used by any campaign yet.</div><% } %>
+        <div class="card-footer" style="justify-content:flex-start"><span class="small muted"><%= liveEnrollments %> active lead(s) assigned to this sender</span></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><div class="card-title"><%- h.icon('server') %>Connection</div></div>
+        <div class="card-body">
+          <dl class="kv small">
+            <dt>SMTP</dt><dd class="mono"><%= mb.smtp_host %>:<%= mb.smtp_port %> <%= mb.smtp_secure ? 'SSL' : 'STARTTLS' %></dd>
+            <dt>IMAP</dt><dd class="mono"><%= mb.imap_host %>:<%= mb.imap_port %></dd>
+            <dt>Sent folder</dt><dd><%= mb.imap_sent_folder || '—' %></dd>
+            <dt>Junk folder</dt><dd><%= mb.imap_junk_folder || '—' %></dd>
+            <dt>Last IMAP sync</dt><dd><%= mb.imap_last_sync_at ? h.timeAgo(mb.imap_last_sync_at) : 'Never' %></dd>
+            <dt>Last sent</dt><dd><%= mb.last_sent_at ? h.timeAgo(mb.last_sent_at) : 'Never' %></dd>
+          </dl>
+        </div>
+      </div>
+    </div>
+  </div>
+<% } %>
+
+<% if (tab === 'settings' && isAdmin) { %>
+  <form class="card" method="post" action="/mailboxes/<%= mb.id %>/settings">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <input type="hidden" name="save_to_sent" value="0">
+    <input type="hidden" name="ramp_enabled" value="0">
+    <input type="hidden" name="warmup_enabled" value="0">
+    <div class="card-body">
+      <div class="form-section">
+        <div class="form-section-title">Sender identity</div>
+        <div class="form-row">
+          <div class="field"><label for="display_name">Sender name</label><input id="display_name" type="text" name="display_name" value="<%= mb.display_name %>"></div>
+          <div class="field"><label for="reply_to">Reply-To (optional)</label><input id="reply_to" type="email" name="reply_to" value="<%= mb.reply_to || '' %>" placeholder="Replies go to this mailbox by default"></div>
+          <div class="field"><label for="timezone">Timezone</label><input id="timezone" type="text" name="timezone" value="<%= mb.timezone || '' %>" placeholder="e.g. Europe/London"><span class="help">Used for daily counters and warm-up hours.</span></div>
+        </div>
+      </div>
+      <div class="form-section">
+        <div class="form-section-title">Limits & throttling</div>
+        <div class="form-row">
+          <div class="field"><label for="daily_limit">Daily limit</label><input id="daily_limit" type="number" name="daily_limit" min="0" max="5000" value="<%= mb.daily_limit %>"></div>
+          <div class="field"><label for="min_gap_s">Min gap (s)</label><input id="min_gap_s" type="number" name="min_gap_s" min="0" value="<%= mb.min_gap_s %>"></div>
+          <div class="field"><label for="max_gap_s">Max gap (s)</label><input id="max_gap_s" type="number" name="max_gap_s" min="0" value="<%= mb.max_gap_s %>"></div>
+          <div class="field"><label for="weight">Rotation weight</label><input id="weight" type="number" name="weight" min="1" max="100" value="<%= mb.weight %>"><span class="help">Higher = more new leads.</span></div>
+        </div>
+        <label class="check mb-3"><input type="checkbox" name="ramp_enabled" value="1" <%= mb.ramp_enabled ? 'checked' : '' %>><span>Ramp up gradually<span class="check-desc">Start at the value below and add a few emails per day until the daily limit.</span></span></label>
+        <div class="form-row">
+          <div class="field"><label for="ramp_start">Ramp start (per day)</label><input id="ramp_start" type="number" name="ramp_start" min="1" value="<%= mb.ramp_start %>"></div>
+          <div class="field"><label for="ramp_step">Increase per day</label><input id="ramp_step" type="number" name="ramp_step" min="0" value="<%= mb.ramp_step %>"></div>
+        </div>
+      </div>
+      <div class="form-section">
+        <div class="form-section-title">Warm-up</div>
+        <label class="check mb-3"><input type="checkbox" name="warmup_enabled" value="1" <%= mb.warmup_enabled ? 'checked' : '' %>><span>Include in the warm-up pool</span></label>
+        <div class="form-row">
+          <div class="field"><label for="warmup_daily_target">Warm-up emails per day (target)</label><input id="warmup_daily_target" type="number" name="warmup_daily_target" min="1" max="100" value="<%= mb.warmup_daily_target %>"><span class="help">Ramps from 2/day up to this number.</span></div>
+        </div>
+        <label class="check"><input type="checkbox" name="save_to_sent" value="1" <%= mb.save_to_sent ? 'checked' : '' %>><span>Save campaign emails to the IMAP Sent folder<span class="check-desc">Makes them visible in webmail; uses mailbox storage.</span></span></label>
+      </div>
+      <div class="form-section">
+        <div class="form-section-title">Signature</div>
+        <div class="form-section-desc">Appended to campaign emails (unless the template places <code>{{signature}}</code> itself).</div>
+        <div class="grid grid-2">
+          <div class="field"><label for="signature_text">Plain-text signature</label><textarea id="signature_text" name="signature_text" rows="5"><%= mb.signature_text || '' %></textarea></div>
+          <div class="field"><label for="signature_html">HTML signature</label><textarea id="signature_html" class="mono" name="signature_html" rows="5"><%= mb.signature_html || '' %></textarea></div>
+        </div>
+        <% if (signaturePreview) { %>
+          <div class="label mb-2">HTML preview</div>
+          <div class="email-preview"><div class="email-preview-body html"><%- signaturePreview %></div></div>
+        <% } %>
+      </div>
+    </div>
+    <div class="card-footer"><button class="btn btn-primary" type="submit">Save settings</button></div>
+  </form>
+<% } %>
+
+<% if (tab === 'connection' && isAdmin) { %>
+  <form class="card" method="post" action="/mailboxes/<%= mb.id %>/credentials" id="conn-form">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <input type="hidden" name="mailbox_id" value="<%= mb.id %>">
+    <div class="card-body">
+      <p class="muted small">Passwords are stored encrypted and never displayed. Leave password fields blank to keep the current ones.</p>
+      <%- include('_server_fields', { form: { provider: mb.provider, smtp_user: mb.smtp_user, smtp_host: mb.smtp_host, smtp_port: mb.smtp_port, smtp_secure: mb.smtp_secure, imap_host: mb.imap_host, imap_port: mb.imap_port, imap_secure: mb.imap_secure, imap_user: mb.imap_user, same_credentials: mb.imap_user === mb.smtp_user ? 'on' : 'off' }, presets, editing: true }) %>
+      <div class="row mt-3">
+        <button class="btn" type="button" hx-post="/mailboxes/test" hx-include="#conn-form" hx-target="#conn-test" hx-indicator="#conn-test-btn" id="conn-test-btn"><span class="btn-spinner"></span><%- h.icon('plug-zap') %>Test these settings</button>
+      </div>
+      <div id="conn-test" class="mt-3"></div>
+    </div>
+    <div class="card-footer"><button class="btn btn-primary" type="submit">Save & verify</button></div>
+  </form>
+<% } %>
+
+<% if (tab === 'access' && isAdmin) { %>
+  <form class="card" method="post" action="/mailboxes/<%= mb.id %>/users">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div class="card-header"><div><div class="card-title"><%- h.icon('users-round') %>Who can use this mailbox</div><div class="card-subtitle">Members only see and send from mailboxes assigned to them. Admins can use all mailboxes.</div></div></div>
+    <div class="card-body">
+      <% const members = users.filter((u) => u.role !== 'admin'); %>
+      <% if (!members.length) { %><p class="muted small mb-0">There are no members yet. Invite teammates from Settings → Team.</p><% } %>
+      <div class="col">
+        <% members.forEach(function (u) { %>
+          <label class="check"><input type="checkbox" name="user_ids" value="<%= u.id %>" <%= assigned.has(Number(u.id)) ? 'checked' : '' %>><span><%= u.name || u.email %> <span class="subtle small"><%= u.email %></span></span></label>
+        <% }) %>
+      </div>
+    </div>
+    <div class="card-footer"><button class="btn btn-primary" type="submit">Save access</button></div>
+  </form>
+<% } %>

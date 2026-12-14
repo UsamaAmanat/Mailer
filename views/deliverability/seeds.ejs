@@ -1,0 +1,79 @@
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Seed accounts</h1>
+    <p class="page-subtitle">Personal mailboxes you own at major providers, used for warm-up engagement and inbox placement tests.</p>
+  </div>
+  <% if (isAdmin) { %><div class="page-actions"><button class="btn btn-primary" type="button" data-open-modal="seed-modal"><%- h.icon('plus') %>Add seed account</button></div><% } %>
+</div>
+
+<%- include('_nav') %>
+
+<div class="card">
+  <% if (!seeds.length) { %>
+    <div class="card-body">
+      <%- include('../partials/empty', { icon: 'sprout', title: 'No seed accounts', text: 'Add 2–4 accounts (e.g. Gmail and Yahoo) with app passwords. Seeds show where your emails really land.' }) %>
+      <% if (isAdmin) { %><div class="text-center"><button class="btn btn-primary" type="button" data-open-modal="seed-modal"><%- h.icon('plus') %>Add seed account</button></div><% } %>
+    </div>
+  <% } else { %>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Account</th><th>Provider</th><th>Used for</th><th>Status</th><% if (isAdmin) { %><th class="w-1"></th><% } %></tr></thead>
+      <tbody>
+      <% seeds.forEach(function (s) { %>
+        <tr>
+          <td><span class="semibold"><%= s.email %></span><span class="cell-sub mono"><%= s.imap_host %>:<%= s.imap_port %></span></td>
+          <td><%= h.label(s.provider) %></td>
+          <td><%= s.purpose === 'both' ? 'Warm-up & placement' : h.label(s.purpose) %></td>
+          <td>
+            <% if (!s.is_active) { %><%- h.badge('disabled', 'Inactive') %>
+            <% } else if (s.last_error) { %><span class="badge badge-red" title="<%= s.last_error %>">Error</span><span class="cell-sub text-red small"><%= h.truncate(s.last_error, 80) %></span>
+            <% } else { %><%- h.badge('ok', 'Connected') %><% } %>
+          </td>
+          <% if (isAdmin) { %>
+          <td>
+            <div class="row-actions">
+              <form method="post" action="/deliverability/seeds/<%= s.id %>/test" class="inline-form"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-sm" type="submit"><%- h.icon('plug-zap', 'icon-xs') %>Test</button></form>
+              <form method="post" action="/deliverability/seeds/<%= s.id %>/toggle" class="inline-form"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-sm btn-ghost" type="submit"><%= s.is_active ? 'Deactivate' : 'Activate' %></button></form>
+              <form method="post" action="/deliverability/seeds/<%= s.id %>/delete" class="inline-form" data-confirm="Remove <%= s.email %>?"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-sm btn-ghost" type="submit" aria-label="Delete"><%- h.icon('trash-2', 'icon-xs') %></button></form>
+            </div>
+          </td>
+          <% } %>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table>
+  </div>
+  <% } %>
+</div>
+
+<% if (isAdmin) { %>
+<dialog class="modal" id="seed-modal" aria-labelledby="seed-modal-title">
+  <form method="post" action="/deliverability/seeds">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div class="modal-header"><div class="modal-title" id="seed-modal-title">Add seed account</div><button class="btn btn-ghost btn-icon btn-sm" type="button" data-close-modal aria-label="Close"><%- h.icon('x') %></button></div>
+    <div class="modal-body">
+      <div class="field">
+        <label>Provider</label>
+        <select name="provider">
+          <option value="gmail">Gmail</option>
+          <option value="yahoo">Yahoo Mail</option>
+          <option value="other">Other (IMAP)</option>
+          <option value="outlook">Outlook.com / Hotmail (not supported — OAuth2 required)</option>
+        </select>
+      </div>
+      <div class="field"><label class="req" for="seed-email">Email</label><input id="seed-email" type="email" name="email" required></div>
+      <div class="field"><label class="req" for="seed-pass">App password</label><input id="seed-pass" type="password" name="password" autocomplete="new-password" required>
+        <span class="help">Gmail: Google Account → Security → 2-Step Verification → App passwords. Yahoo: Account security → Generate app password.</span></div>
+      <div class="form-row" data-show-when="provider=other" hidden>
+        <div class="field"><label for="seed-host">IMAP host</label><input id="seed-host" type="text" name="imap_host" placeholder="imap.example.com"></div>
+        <div class="field"><label for="seed-port">Port</label><input id="seed-port" type="number" name="imap_port" value="993"></div>
+      </div>
+      <div class="field">
+        <label>Use for</label>
+        <select name="purpose"><option value="both">Warm-up and placement tests</option><option value="placement">Placement tests only</option><option value="warmup">Warm-up only</option></select>
+      </div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-ghost" type="button" data-close-modal>Cancel</button><button class="btn btn-primary" type="submit">Add & test</button></div>
+  </form>
+</dialog>
+<% } %>

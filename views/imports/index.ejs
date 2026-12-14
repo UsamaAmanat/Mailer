@@ -1,0 +1,61 @@
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Imports</h1>
+    <p class="page-subtitle">Bring in leads and per-lead email content from CSV, Excel or Google Sheets.</p>
+  </div>
+  <div class="page-actions">
+    <% if (canWrite) { %><a class="btn btn-primary" href="/imports/new"><%- h.icon('file-up') %>New import</a><% } %>
+  </div>
+</div>
+
+<div class="card" <% if (active) { %>hx-get="/imports" hx-select=".card" hx-target="this" hx-swap="outerHTML" hx-trigger="every 4s"<% } %>>
+  <% if (!p.rows.length) { %>
+    <%- include('../partials/empty', { icon: 'file-spreadsheet', title: 'No imports yet', text: 'Upload a CSV/Excel file or link a Google Sheet. Columns become lead fields, variables and per-lead email content.', action: canWrite ? { href: '/imports/new', label: 'Import leads', icon: 'file-up' } : null }) %>
+  <% } else { %>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>Source</th><th>Status</th><th class="num">Rows</th><th class="num">New</th><th class="num">Updated</th><th class="num hide-sm">Rejected</th><th class="hide-sm">Target</th><th class="hide-sm">Created</th><th class="w-1"></th></tr>
+      </thead>
+      <tbody>
+        <% p.rows.forEach(function (imp) {
+          let t = {}; try { t = JSON.parse(imp.totals_json || '{}') || {}; } catch (e) { t = {}; }
+          const rejected = (t.invalid || 0) + (t.duplicates || 0) + (t.suppressed || 0);
+          const pct = imp.total_rows ? Math.round(imp.processed_rows * 100 / imp.total_rows) : 0;
+        %>
+        <tr data-href="/imports/<%= imp.id %>">
+          <td>
+            <div class="row">
+              <%- h.icon(imp.source_type === 'gsheet' ? 'sheet' : imp.source_type === 'xlsx' ? 'file-spreadsheet' : 'file-text', 'icon-sm') %>
+              <div class="grow">
+                <a class="table-link" href="/imports/<%= imp.id %>"><%= h.truncate(imp.source_name || 'Import #' + imp.id, 48) %></a>
+                <span class="cell-sub"><%= imp.source_type.toUpperCase() %><%= imp.resync_enabled ? ' · auto re-sync' : '' %><%= imp.user_name ? ' · by ' + imp.user_name : '' %></span>
+              </div>
+            </div>
+          </td>
+          <td>
+            <%- h.badge(imp.status === 'uploaded' ? 'draft' : imp.status, imp.status === 'uploaded' ? 'Needs mapping' : null) %>
+            <% if (['queued', 'processing'].includes(imp.status)) { %><div class="progress mt-1" style="width:110px"><span style="width:<%= pct %>%"></span></div><% } %>
+          </td>
+          <td class="num"><%= h.num(imp.total_rows) %></td>
+          <td class="num"><%= h.num(t.imported) %></td>
+          <td class="num"><%= h.num(t.updated) %></td>
+          <td class="num hide-sm"><%= rejected ? h.num(rejected) : '—' %></td>
+          <td class="hide-sm"><%= imp.campaign_name ? imp.campaign_name : imp.list_tag ? 'Tag: ' + imp.list_tag : 'Lead pool' %></td>
+          <td class="hide-sm nowrap subtle"><%= h.timeAgo(imp.created_at) %></td>
+          <td>
+            <% if (canWrite && imp.status !== 'processing') { %>
+            <form method="post" action="/imports/<%= imp.id %>/delete" class="inline-form" data-confirm="Delete this import record? Imported leads are kept.">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <button class="btn btn-ghost btn-icon btn-sm" type="submit" aria-label="Delete import"><%- h.icon('trash-2') %></button>
+            </form>
+            <% } %>
+          </td>
+        </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+  <%- include('../partials/pagination', { p, query, base: '/imports' }) %>
+  <% } %>
+</div>

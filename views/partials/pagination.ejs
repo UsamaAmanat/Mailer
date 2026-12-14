@@ -1,0 +1,30 @@
+<%#
+  Pagination footer. Include with:
+    include('../partials/pagination', { p: pageResult, query, base: '/leads' })
+  where pageResult = { page, pages, total, perPage } from services/paginate.
+%>
+<% if (p && p.total > 0) {
+  const from = (p.page - 1) * p.perPage + 1;
+  const to = Math.min(p.total, p.page * p.perPage);
+  const link = (n) => (typeof base !== 'undefined' ? base : '') + h.qs(query, { page: n });
+  const pagesToShow = [];
+  for (let i = 1; i <= p.pages; i++) {
+    if (i === 1 || i === p.pages || Math.abs(i - p.page) <= 1) pagesToShow.push(i);
+    else if (pagesToShow[pagesToShow.length - 1] !== '…') pagesToShow.push('…');
+  }
+%>
+<div class="pagination">
+  <span>Showing <strong><%= h.num(from) %>–<%= h.num(to) %></strong> of <strong><%= h.num(p.total) %></strong></span>
+  <% if (p.pages > 1) { %>
+  <div class="pages">
+    <% if (p.page > 1) { %><a href="<%= link(p.page - 1) %>" aria-label="Previous page"><%- h.icon('chevron-left', 'icon-sm') %></a><% } %>
+    <% pagesToShow.forEach(function (n) { %>
+      <% if (n === '…') { %><span class="gap">…</span>
+      <% } else if (n === p.page) { %><span class="cur" aria-current="page"><%= n %></span>
+      <% } else { %><a href="<%= link(n) %>"><%= n %></a><% } %>
+    <% }) %>
+    <% if (p.page < p.pages) { %><a href="<%= link(p.page + 1) %>" aria-label="Next page"><%- h.icon('chevron-right', 'icon-sm') %></a><% } %>
+  </div>
+  <% } %>
+</div>
+<% } %>

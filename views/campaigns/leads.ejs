@@ -1,0 +1,178 @@
+<%- include('_header') %>
+<%
+  const filterTabs = [['', 'All'], ['active', 'Active'], ['waiting', 'Waiting'], ['pending', 'Not started'], ['paused_manual', 'Paused'], ['paused_ooo', 'OOO'], ['replied', 'Replied'], ['meeting_booked', 'Meeting'], ['bounced', 'Bounced'], ['unsubscribed', 'Unsubscribed'], ['completed', 'Completed'], ['stopped', 'Stopped'], ['error', 'Error']];
+  const total = Object.values(statusCounts).reduce((a, b) => a + b, 0);
+  const qsNow = h.qs({ status: status, q: q, page: page.page }).replace(/^\?/, '');
+  const stepOf = (r) => { if (r.node_type !== 'email') return r.node_type ? h.label(r.node_type) : '—'; try { return 'Step ' + JSON.parse(r.node_config || '{}').step_number; } catch (e) { return '—'; } };
+%>
+
+<div class="segmented-scroll mb-4">
+  <div class="segmented">
+    <% filterTabs.forEach(function (t) { const n = t[0] ? (statusCounts[t[0]] || 0) : total; if (t[0] && !n && status !== t[0]) return; %>
+      <a class="<%= status === t[0] ? 'active' : '' %>" href="/campaigns/<%= campaign.id %>/leads<%= h.qs({ status: t[0], q: q }) %>"><%= t[1] %> <span class="subtle"><%= h.num(n) %></span></a>
+    <% }) %>
+  </div>
+</div>
+
+<div class="card">
+  <div class="toolbar">
+    <form class="search" method="get" action="/campaigns/<%= campaign.id %>/leads" role="search">
+      <%- h.icon('search') %>
+      <input type="hidden" name="status" value="<%= status %>">
+      <input class="input" type="search" name="q" value="<%= q %>" placeholder="Search email, name, company…" aria-label="Search leads">
+    </form>
+    <% if (canEdit) { %>
+      <button class="btn btn-primary btn-sm ml-auto" type="button" data-open-modal="add-leads"><%- h.icon('user-plus') %>Add leads</button>
+    <% } %>
+  </div>
+
+  <% if (!page.rows.length) { %>
+    <%- include('../partials/empty', { icon: 'users', title: total ? 'No leads match' : 'No leads enrolled', text: total ? 'Try another filter or search.' : 'Add leads from an import, a tag, a search or a pasted list of emails.', action: null }) %>
+    <% if (!total && canEdit) { %><div class="text-center mb-6"><button class="btn btn-primary" type="button" data-open-modal="add-leads"><%- h.icon('user-plus') %>Add leads</button></div><% } %>
+  <% } else { %>
+  <form method="post" action="/campaigns/<%= campaign.id %>/leads/action" id="lead-actions">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <input type="hidden" name="return_qs" value="<%= qsNow %>">
+    <% if (canEdit) { %>
+    <div class="bulk-bar" data-bulk-for="ids">
+      <span><span data-bulk-count>0</span> selected</span>
+      <select class="select select-sm" name="action" aria-label="Bulk action" style="width:auto" data-bulk-action>
+        <option value="pause">Pause</option>
+        <option value="resume">Resume</option>
+        <option value="restart">Restart from step…</option>
+        <option value="stop">Stop</option>
+        <option value="meeting">Mark meeting booked</option>
+        <option value="interested">Mark interested</option>
+        <option value="not_interested">Mark not interested (stops)</option>
+        <option value="remove">Remove from campaign</option>
+      </select>
+      <select class="select select-sm" name="step" aria-label="Restart from step" style="width:auto" data-show-when="action=restart">
+        <% steps.forEach(function (s) { %><option value="<%= s.cfg.step_number %>">Step <%= s.cfg.step_number %></option><% }) %>
+      </select>
+      <button class="btn btn-sm btn-primary" type="submit" data-confirm="Apply this action to the selected leads?">Apply</button>
+    </div>
+    <% } %>
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <% if (canEdit) { %><th class="w-1"><input type="checkbox" class="cb" data-check-all="ids" aria-label="Select all"></th><% } %>
+            <th>Lead</th>
+            <th>Status</th>
+            <th class="hide-sm">Position</th>
+            <th class="hide-sm">Mailbox</th>
+            <th class="num hide-sm">Sent</th>
+            <th class="hide-sm">Last activity</th>
+            <th class="w-1"><span class="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% page.rows.forEach(function (r) { const isFinal = finalStatuses.includes(r.status); %>
+          <tr>
+            <% if (canEdit) { %><td><input type="checkbox" class="cb" name="ids" value="<%= r.id %>" aria-label="Select <%= r.email %>"></td><% } %>
+            <td style="max-width:280px">
+              <a class="table-link truncate" style="display:block" href="/leads/<%= r.lead_id %>"><%= [r.first_name, r.last_name].filter(Boolean).join(' ') || r.email %></a>
+              <span class="cell-sub truncate"><%= r.email %><%= r.company ? ' · ' + r.company : '' %></span>
+            </td>
+            <td>
+              <%- h.badge(r.status) %>
+              <% if (r.reply_category) { %><%- h.categoryBadge(r.reply_category) %><% } %>
+              <% if (r.status === 'paused_ooo' && r.resume_at) { %><span class="cell-sub">until <%= h.date(r.resume_at) %></span><% } %>
+              <% if (r.stop_reason && (isFinal || r.status === 'error')) { %><span class="cell-sub"><%= h.label(r.stop_reason) %></span><% } %>
+            </td>
+            <td class="hide-sm nowrap"><%= stepOf(r) %><% if (r.next_run_at && !isFinal) { %><span class="cell-sub">next <%= h.timeAgo(r.next_run_at) %></span><% } %></td>
+            <td class="hide-sm truncate" style="max-width:200px"><%= r.mailbox_email || '—' %></td>
+            <td class="num hide-sm"><%= h.num(r.steps_sent) %></td>
+            <td class="hide-sm subtle nowrap"><%= h.timeAgo(r.replied_at || r.last_sent_at || r.enrolled_at) %></td>
+            <td>
+              <% if (canEdit) { %>
+              <details class="dropdown">
+                <summary class="btn btn-ghost btn-icon btn-sm" aria-label="Actions for <%= r.email %>"><%- h.icon('ellipsis') %></summary>
+                <div class="dropdown-menu">
+                  <% const acts = [];
+                     if (['pending', 'active', 'waiting', 'error'].includes(r.status)) acts.push(['pause', 'Pause', 'pause']);
+                     if (['paused_manual', 'paused_ooo', 'error'].includes(r.status)) acts.push(['resume', 'Resume now', 'play']);
+                     if (!isFinal) acts.push(['stop', 'Stop', 'circle-stop']);
+                     acts.push(['meeting', 'Mark meeting booked', 'calendar-check']);
+                     acts.push(['interested', 'Mark interested', 'thumbs-up']);
+                     acts.push(['not_interested', 'Mark not interested', 'thumbs-down']);
+                     acts.forEach(function (a) { %>
+                    <button class="dropdown-item" type="submit" form="row-action-<%= r.id %>-<%= a[0] %>"><%- h.icon(a[2]) %><%= a[1] %></button>
+                  <% }) %>
+                  <% steps.forEach(function (s) { %>
+                    <button class="dropdown-item" type="submit" form="row-action-<%= r.id %>-restart-<%= s.cfg.step_number %>"><%- h.icon('rotate-ccw') %>Restart from step <%= s.cfg.step_number %></button>
+                  <% }) %>
+                  <div class="dropdown-divider"></div>
+                  <button class="dropdown-item danger" type="submit" form="row-action-<%= r.id %>-remove" data-confirm="Remove <%= r.email %> from this campaign?"><%- h.icon('user-minus') %>Remove from campaign</button>
+                </div>
+              </details>
+              <% } %>
+            </td>
+          </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </form>
+  <% if (canEdit) { page.rows.forEach(function (r) {
+       const forms = ['pause', 'resume', 'stop', 'meeting', 'interested', 'not_interested', 'remove'].map(function (a) { return [a, null]; })
+         .concat(steps.map(function (s) { return ['restart', s.cfg.step_number]; }));
+       forms.forEach(function (f) { %>
+    <form id="row-action-<%= r.id %>-<%= f[0] %><%= f[1] ? '-' + f[1] : '' %>" method="post" action="/campaigns/<%= campaign.id %>/leads/action" hidden>
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="ids" value="<%= r.id %>">
+      <input type="hidden" name="action" value="<%= f[0] %>"><% if (f[1]) { %><input type="hidden" name="step" value="<%= f[1] %>"><% } %>
+      <input type="hidden" name="return_qs" value="<%= qsNow %>">
+    </form>
+  <% }); }); } %>
+  <%- include('../partials/pagination', { p: page, query: query, base: '/campaigns/' + campaign.id + '/leads' }) %>
+  <% } %>
+</div>
+
+<% if (canEdit) { %>
+<dialog class="modal lg" id="add-leads" aria-labelledby="add-leads-title">
+  <form method="post" action="/campaigns/<%= campaign.id %>/leads/add">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div class="modal-header">
+      <div class="modal-title" id="add-leads-title">Add leads to “<%= campaign.name %>”</div>
+      <button class="btn btn-ghost btn-icon btn-sm" type="button" data-close-modal aria-label="Close"><%- h.icon('x') %></button>
+    </div>
+    <div class="modal-body">
+      <div class="choice-cards mb-4">
+        <label class="choice-card"><input type="radio" name="mode" value="import" checked><strong>From an import</strong><span>All leads of one CSV / sheet import</span></label>
+        <label class="choice-card"><input type="radio" name="mode" value="tag"><strong>By tag</strong><span>Leads with a tag or list label</span></label>
+        <label class="choice-card"><input type="radio" name="mode" value="search"><strong>By search</strong><span>Email, name or company contains…</span></label>
+        <label class="choice-card"><input type="radio" name="mode" value="emails"><strong>Paste emails</strong><span>Existing leads by address</span></label>
+      </div>
+      <div class="field" data-show-when="mode=import">
+        <label for="al-import">Import</label>
+        <select id="al-import" data-mode-value="import">
+          <% if (!imports.length) { %><option value="">No imports yet</option><% } %>
+          <% imports.forEach(function (i) { %><option value="<%= i.id %>">#<%= i.id %> · <%= i.source_name || 'Import' %> · <%= h.date(i.created_at) %></option><% }) %>
+        </select>
+      </div>
+      <div class="field" data-show-when="mode=tag" hidden>
+        <label for="al-tag">Tag</label>
+        <input id="al-tag" type="text" list="al-tags" data-mode-value="tag" placeholder="e.g. fintech-q1">
+        <datalist id="al-tags"><% tags.forEach(function (t) { %><option value="<%= t %>"></option><% }) %></datalist>
+      </div>
+      <div class="field" data-show-when="mode=search" hidden>
+        <label for="al-search">Search</label>
+        <input id="al-search" type="text" data-mode-value="search" placeholder="acme.com">
+      </div>
+      <div class="field" data-show-when="mode=emails" hidden>
+        <label for="al-emails">Email addresses</label>
+        <textarea id="al-emails" rows="6" data-mode-value="emails" placeholder="one@company.com&#10;two@company.com"></textarea>
+        <span class="help">Only leads that already exist are added. Import new leads first from <a href="/imports">Imports</a>.</span>
+      </div>
+      <input type="hidden" name="value" data-add-leads-value>
+      <input type="hidden" name="skip_other_present" value="1">
+      <label class="check mt-2"><input type="checkbox" name="skip_other" <%= settings.skip_if_in_other_campaign ? 'checked' : '' %>><span>Skip leads active in another campaign<span class="check-desc">Avoids emailing the same person from two sequences.</span></span></label>
+      <p class="help mt-3 mb-0">Suppressed, bounced and unsubscribed leads are always skipped.</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" type="button" data-close-modal>Cancel</button>
+      <button class="btn btn-primary" type="submit"><%- h.icon('user-plus') %>Add leads</button>
+    </div>
+  </form>
+</dialog>
+<% } %>

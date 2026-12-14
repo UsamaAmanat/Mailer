@@ -1,0 +1,65 @@
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Email validation</h1>
+    <p class="page-subtitle">Check addresses before sending: syntax, mail server, disposable providers, role accounts and typos.</p>
+  </div>
+</div>
+
+<%- include('_nav') %>
+
+<div class="grid grid-sidebar">
+  <div class="stack">
+    <form class="card" method="post" action="/deliverability/validate">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="card-body">
+        <div class="field">
+          <label for="emails">Email addresses</label>
+          <textarea id="emails" class="mono" name="emails" rows="7" placeholder="one@company.com&#10;two@company.com, three@company.com" required><%= input %></textarea>
+          <span class="help">Up to 50 are checked instantly; larger lists run in the background and update matching leads.</span>
+        </div>
+        <div class="row row-wrap gap-lg">
+          <label class="check"><input type="checkbox" name="fresh"><span>Ignore cached results</span></label>
+          <% if (isAdmin) { %><label class="check"><input type="checkbox" name="smtp_probe"><span>SMTP mailbox probe<span class="check-desc">Connects to port 25 of the recipient server. Often blocked on shared hosting and can affect your IP's reputation — use sparingly.</span></span></label><% } %>
+        </div>
+      </div>
+      <div class="card-footer"><button class="btn btn-primary" type="submit"><%- h.icon('list-checks') %>Validate</button></div>
+    </form>
+
+    <% if (results) { %>
+      <div class="grid grid-4">
+        <% [['valid', 'green', 'circle-check'], ['risky', 'amber', 'triangle-alert'], ['invalid', 'red', 'circle-x'], ['unknown', 'gray', 'circle-help']].forEach(function (s) { %>
+          <div class="stat"><div class="stat-label"><span class="status-dot <%= s[1] === 'gray' ? '' : s[1] %>"></span><%= h.label(s[0]) %></div><div class="stat-value"><%= counts[s[0]] || 0 %></div></div>
+        <% }) %>
+      </div>
+      <div class="card">
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>Email</th><th>Result</th><th>Reason</th></tr></thead>
+            <tbody>
+            <% results.forEach(function (r) { %>
+              <tr>
+                <td class="mono small"><%= r.email %></td>
+                <td><%- h.badge(r.status) %></td>
+                <td class="small"><%= reasons[r.reason] || r.reason %><% if (r.suggestion) { %><div class="mt-1">Did you mean <code><%= r.suggestion %></code>?</div><% } %></td>
+              </tr>
+            <% }) %>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    <% } %>
+  </div>
+
+  <aside class="card">
+    <div class="card-header"><div class="card-title"><%- h.icon('info') %>What each result means</div></div>
+    <div class="card-body small">
+      <ul class="check-list">
+        <li><%- h.icon('circle-check', 'ok-icon') %><div><strong>Valid</strong> — domain has a working mail server<span class="subtle"> (or the SMTP probe accepted the mailbox)</span>.</div></li>
+        <li><%- h.icon('triangle-alert', 'warn-icon') %><div><strong>Risky</strong> — role address, catch-all domain or possible typo. Sent only when the campaign policy allows "valid + risky".</div></li>
+        <li><%- h.icon('circle-x', 'err-icon') %><div><strong>Invalid</strong> — bad syntax, no mail server, or a disposable provider. Never sent.</div></li>
+        <li><%- h.icon('circle-help', 'info-icon') %><div><strong>Unknown</strong> — DNS timed out. Retried later.</div></li>
+      </ul>
+      <p class="subtle mb-0">Results are cached for 30 days.</p>
+    </div>
+  </aside>
+</div>

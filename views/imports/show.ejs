@@ -1,0 +1,108 @@
+<%
+  const running = ['queued', 'processing'].includes(imp.status);
+  const rejected = (totals.invalid || 0) + (totals.duplicates || 0) + (totals.suppressed || 0);
+  const tiles = [
+    { label: 'Rows in file', value: totals.total || imp.total_rows, icon: 'table-2', cls: '' },
+    { label: 'New leads', value: totals.imported, icon: 'user-plus', cls: 'green' },
+    { label: 'Updated', value: totals.updated, icon: 'refresh-cw', cls: 'teal' },
+    { label: 'Existing, kept as-is', value: totals.skipped_existing, icon: 'user-round', cls: 'purple' },
+    { label: 'Invalid emails', value: totals.invalid, icon: 'circle-x', cls: 'red' },
+    { label: 'Duplicates in file', value: totals.duplicates, icon: 'copy', cls: 'amber' },
+    { label: 'Suppressed', value: totals.suppressed, icon: 'ban', cls: 'red' },
+  ];
+  if (imp.campaign_id) {
+    tiles.push({ label: 'Added to campaign', value: totals.enrolled, icon: 'send', cls: 'green' });
+    tiles.push({ label: 'Already in campaign', value: totals.already_in_campaign, icon: 'list-checks', cls: '' });
+    tiles.push({ label: 'Active in another campaign', value: totals.skipped_other_campaign, icon: 'arrow-right-left', cls: 'amber' });
+  }
+  const kindBadge = { std: 'blue', custom: 'gray', content: 'purple', override: 'teal' };
+%>
+<div class="breadcrumb"><a href="/imports">Imports</a><%- h.icon('chevron-right', 'icon-xs') %><span class="truncate"><%= imp.source_name %></span></div>
+<div class="page-header">
+  <div>
+    <div class="page-title"><h1><%= imp.source_name || 'Import #' + imp.id %></h1><%- h.badge(imp.status) %></div>
+    <p class="page-subtitle">
+      <%= imp.source_type.toUpperCase() %> · <%= owner ? 'by ' + (owner.name || owner.email) + ' · ' : '' %><%= h.dateTime(imp.created_at) %>
+      <% if (campaign) { %> · into <a href="/campaigns/<%= campaign.id %>"><%= campaign.name %></a><% } %>
+      <% if (imp.list_tag) { %> · tag <a href="/leads?tag=<%= encodeURIComponent(imp.list_tag) %>"><%= imp.list_tag %></a><% } %>
+    </p>
+  </div>
+  <div class="page-actions">
+    <% if (imp.status === 'done') { %>
+      <a class="btn" href="/leads?<%= imp.list_tag ? 'tag=' + encodeURIComponent(imp.list_tag) : campaign ? 'campaign=' + campaign.id : '' %>"><%- h.icon('users') %>View leads</a>
+    <% } %>
+    <% if (hasReport) { %><a class="btn" href="/imports/<%= imp.id %>/rejected.csv"><%- h.icon('file-x-2') %>Rejected rows (<%= h.num(rejected) %>)</a><% } %>
+    <% if (canWrite && imp.source_type === 'gsheet' && !running) { %>
+      <form method="post" action="/imports/<%= imp.id %>/resync" class="inline-form"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button class="btn" type="submit"><%- h.icon('refresh-cw') %>Re-sync now</button></form>
+    <% } %>
+    <% if (canWrite && imp.status === 'failed' && imp.file_path) { %>
+      <a class="btn btn-primary" href="/imports/<%= imp.id %>/map"><%- h.icon('pencil') %>Fix mapping & retry</a>
+    <% } %>
+  </div>
+</div>
+
+<% if (imp.status === 'failed') { %>
+  <div class="alert alert-danger"><%- h.icon('circle-alert') %><div><div class="alert-title">Import failed</div><%= imp.error %></div></div>
+<% } %>
+
+<% if (running) { %>
+  <%- include('_progress', { imp }) %>
+<% } %>
+
+<% if (!running) { %>
+<div class="summary-grid mb-4">
+  <% tiles.forEach(function (t) { %>
+    <div class="stat">
+      <span class="stat-icon <%= t.cls %>"><%- h.icon(t.icon, 'icon-sm') %></span>
+      <div class="stat-label"><%= t.label %></div>
+      <div class="stat-value"><%= h.num(t.value) %></div>
+    </div>
+  <% }) %>
+</div>
+<% } %>
+
+<div class="grid grid-2">
+  <div class="card">
+    <div class="card-header"><div class="card-title"><%- h.icon('table-2') %>Column mapping</div></div>
+    <% if (!map.length) { %>
+      <div class="card-body"><p class="subtle mb-0">No mapping saved.</p></div>
+    <% } else { %>
+    <div class="table-wrap">
+      <table class="table table-compact">
+        <thead><tr><th>Column</th><th>Saved as</th></tr></thead>
+        <tbody>
+          <% map.forEach(function (m) { const p = parseDest(m.dest); %>
+            <tr>
+              <td><%= m.header %></td>
+              <td>
+                <% if (p.type === 'ignore') { %><span class="subtle">Ignored</span>
+                <% } else if (p.type === 'std') { %><span class="badge badge-blue"><%= h.label(p.field) %></span>
+                <% } else if (p.type === 'override') { %><span class="badge badge-teal">Step <%= p.step %> <%= p.part %></span>
+                <% } else { %><span class="badge badge-<%= kindBadge[p.type] %>"><%= p.type %></span> <code>{{<%= p.key %>}}</code><% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+    <% } %>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><div class="card-title"><%- h.icon('settings-2') %>Options</div></div>
+    <div class="card-body">
+      <dl class="kv">
+        <dt>Existing leads</dt><dd><%= options.existing === 'skip' ? 'Kept as-is' : 'Updated with new values' %></dd>
+        <dt>Other campaigns</dt><dd><%= options.skip_other ? 'Skipped if active elsewhere' : 'Enrolled anyway' %></dd>
+        <dt>Validation</dt><dd><%= options.validate ? 'Queued after import' : 'Off' %></dd>
+        <% if (imp.source_type === 'gsheet') { %>
+          <dt>Auto re-sync</dt><dd><%= imp.resync_enabled ? 'Every 6 hours' : 'Off' %><% if (imp.last_synced_at) { %><span class="cell-sub">Last synced <%= h.timeAgo(imp.last_synced_at) %></span><% } %></dd>
+          <dt>Sheet</dt><dd class="break small"><%= imp.source_url %></dd>
+        <% } %>
+        <% if (options.sheet) { %><dt>Worksheet</dt><dd><%= options.sheet %></dd><% } %>
+        <dt>Finished</dt><dd><%= imp.finished_at ? h.dateTime(imp.finished_at) : '—' %></dd>
+      </dl>
+    </div>
+  </div>
+</div>

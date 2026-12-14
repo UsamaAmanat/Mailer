@@ -1,0 +1,27 @@
+From: Mail Delivery System <Mailer-Daemon@mail.sender.test>
+To: __MAILBOX__
+Subject: Mail delivery failed: returning message to sender
+Date: Mon, 14 Dec 2026 14:00:00 +0000
+Message-ID: <exim-__RAND__@mail.sender.test>
+X-Failed-Recipients: __LEAD__
+Auto-Submitted: auto-replied
+Content-Type: text/plain; charset=us-ascii
+
+This message was created automatically by mail delivery software.
+
+A message that you sent could not be delivered to one or more of its
+recipients. This is a permanent error. The following address(es) failed:
+
+  __LEAD__
+    host mx.acme.test [203.0.113.5]
+    SMTP error from remote mail server after RCPT TO:<__LEAD__>:
+    550 5.1.1 No such user here
+
+------ This is a copy of the message, including all the headers. ------
+
+From: Sam Sender <__MAILBOX__>
+To: __LEAD__
+Subject: __SUBJECT__
+Message-ID: __MSGID__
+
+Hi there

@@ -1,0 +1,173 @@
+<%
+  const ICON = { pass: ['circle-check', 'ok-icon'], warn: ['triangle-alert', 'warn-icon'], fail: ['circle-x', 'err-icon'], error: ['circle-x', 'err-icon'], unknown: ['circle-help', 'info-icon'] };
+  const ringColor = (s) => s >= 80 ? 'var(--green)' : s >= 60 ? 'var(--amber)' : 'var(--red)';
+  const checks = dns ? dns.checks : null;
+  const rows = [
+    ['spf', 'SPF', 'Authorizes your server to send for ' + d.name, 'TXT', d.name],
+    ['dkim', 'DKIM', 'Cryptographic signature proving the email was not altered', 'TXT', (d.dkim_selector || 'x') + '._domainkey.' + d.name],
+    ['dmarc', 'DMARC', 'Policy telling receivers how to handle failed SPF/DKIM', 'TXT', '_dmarc.' + d.name],
+    ['mx', 'MX', 'Where replies to this domain are delivered', 'MX', d.name],
+    ['ptr', 'Reverse DNS (PTR)', 'The sending IP should resolve back to a hostname', 'PTR', dns && dns.ip ? dns.ip : 'sending IP'],
+    ['tracking', 'Tracking domain', 'Branded host for click/open tracking and unsubscribe links', 'CNAME', d.tracking_host || '—'],
+  ];
+  const appHostName = appHost.split(':')[0];
+%>
+<div class="breadcrumb"><a href="/deliverability">Deliverability</a><%- h.icon('chevron-right', 'icon-xs') %><span><%= d.name %></span></div>
+<div class="page-header">
+  <div class="row gap-lg">
+    <div class="score-ring" style="--v:<%= score.score %>;--c:<%= ringColor(score.score) %>"><span><%= score.score %></span></div>
+    <div>
+      <h1 class="page-title"><%= d.name %></h1>
+      <p class="page-subtitle">
+        <%= mailboxes.length %> mailbox(es) · Sending IP <span class="mono"><%= dns && dns.ip ? dns.ip : 'unknown' %></span><% if (dns && dns.ip_source) { %> <span class="subtle">(<%= h.label(dns.ip_source) %>)</span><% } %>
+        · DNS checked <%= d.last_dns_check_at ? h.timeAgo(d.last_dns_check_at) : 'never' %>
+      </p>
+    </div>
+  </div>
+  <% if (isAdmin) { %>
+  <div class="page-actions">
+    <form method="post" action="/deliverability/domains/<%= d.id %>/auth-test" class="inline-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <button class="btn" type="submit" <%= seedCount ? '' : 'disabled title="Add a placement seed account first"' %>><%- h.icon('shield-check') %>Live auth test</button>
+    </form>
+    <form method="post" action="/deliverability/domains/<%= d.id %>/check" class="inline-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <button class="btn btn-primary" type="submit"><%- h.icon('refresh-cw') %>Run checks now</button>
+    </form>
+  </div>
+  <% } %>
+</div>
+
+<% if (!dns) { %>
+  <div class="alert alert-info"><%- h.icon('info') %><div>DNS has not been checked yet. Click <strong>Run checks now</strong> — it takes a few seconds.</div></div>
+<% } %>
+
+<div class="grid grid-sidebar">
+  <div class="stack">
+    <div class="card">
+      <div class="card-header"><div class="card-title"><%- h.icon('globe') %>DNS authentication</div></div>
+      <div class="card-body flush">
+        <ul class="check-list dns-list">
+          <% rows.forEach(function (r) { const c = checks ? checks[r[0]] : null; const st = c ? c.status : 'unknown'; const ic = ICON[st] || ICON.unknown; %>
+            <li>
+              <%- h.icon(ic[0], ic[1]) %>
+              <div class="grow" style="min-width:0">
+                <div class="row-between"><strong><%= r[1] %></strong><%- h.badge(st === 'pass' ? 'ok' : st === 'warn' ? 'paused' : st === 'unknown' ? 'unknown' : 'failed', st === 'pass' ? 'Pass' : st === 'warn' ? 'Warning' : st === 'unknown' ? 'Not checked' : 'Fail') %></div>
+                <div class="small subtle"><%= r[2] %></div>
+                <% if (c) { %><div class="small mt-1"><%= c.message %></div><% } %>
+                <% if (c && c.record) { %>
+                  <div class="small subtle mt-2">Current record <span class="mono">(<%= r[3] %> <%= c.name || r[4] %>)</span></div>
+                  <pre class="record"><%= c.record %></pre>
+                <% } %>
+                <% if (c && c.fix) { const fixId = 'fix-' + r[0]; %>
+                  <div class="small mt-2 semibold">Suggested record — add as <span class="mono"><%= r[3] %></span> on <span class="mono"><%= c.fixName || r[4] %></span></div>
+                  <div class="code-box mt-1"><pre id="<%= fixId %>"><%= c.fix %></pre><button class="btn btn-sm btn-icon" type="button" data-copy-target="#<%= fixId %>" aria-label="Copy"><%- h.icon('copy') %></button></div>
+                <% } %>
+              </div>
+            </li>
+          <% }) %>
+        </ul>
+      </div>
+    </div>
+
+    <div class="card" id="tracking">
+      <div class="card-header">
+        <div class="card-title"><%- h.icon('mouse-pointer-click') %>Custom tracking domain</div>
+        <% if (d.tracking_host) { %><%- d.tracking_verified_at ? h.badge('ok', 'Verified') : h.badge('paused', 'Not verified') %><% } %>
+      </div>
+      <div class="card-body">
+        <p class="small muted">Tracked links, open pixels and unsubscribe links use this host instead of the app's domain, so they align with <strong><%= d.name %></strong>. Without it, links point to <span class="mono"><%= appHostName %></span>.</p>
+        <% if (isAdmin) { %>
+        <form method="post" action="/deliverability/domains/<%= d.id %>/tracking" class="row row-wrap mb-4">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <input class="input grow" type="text" name="tracking_host" value="<%= d.tracking_host || '' %>" placeholder="track.<%= d.name %>" style="max-width:360px">
+          <button class="btn" type="submit">Save</button>
+          <% if (d.tracking_host) { %>
+            <button class="btn btn-primary" type="submit" formaction="/deliverability/domains/<%= d.id %>/tracking/verify"><%- h.icon('badge-check') %>Verify</button>
+          <% } %>
+        </form>
+        <% } %>
+        <% if (d.tracking_host) { %>
+          <ol class="steps small">
+            <li><strong>DNS:</strong> create a <span class="mono">CNAME</span> record
+              <div class="code-box mt-1"><pre id="trk-cname"><%= d.tracking_host %>.  CNAME  <%= appHostName %>.</pre><button class="btn btn-sm btn-icon" type="button" data-copy-target="#trk-cname" aria-label="Copy"><%- h.icon('copy') %></button></div>
+              <span class="subtle">(or an <span class="mono">A</span> record to the server IP<%= dns && dns.ip ? ' ' + dns.ip : '' %>).</span>
+            </li>
+            <li><strong>DirectAdmin:</strong> add <span class="mono"><%= d.tracking_host %></span> as a subdomain (or domain pointer) routed to the Mailer Node.js app, then issue a free Let's Encrypt certificate for it. If your host's Node.js integration cannot map a second hostname, leave this empty — the app host is used instead.</li>
+            <li><strong>Verify:</strong> Mailer fetches <span class="mono">https://<%= d.tracking_host %>/.well-known/mailer-verify</span> and expects the token below.
+              <div class="code-box mt-1"><pre id="trk-token"><%= d.tracking_verify_token %></pre><button class="btn btn-sm btn-icon" type="button" data-copy-target="#trk-token" aria-label="Copy"><%- h.icon('copy') %></button></div>
+            </li>
+          </ol>
+        <% } %>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><div class="card-title"><%- h.icon('gauge') %>Health score breakdown</div></div>
+      <div class="card-body flush">
+        <ul class="check-list factor-list">
+          <% score.factors.forEach(function (f) { const ic = ICON[f.status] || ICON.unknown; %>
+            <li><%- h.icon(ic[0], ic[1]) %><div class="grow"><div class="row-between"><strong><%= f.label %></strong><span class="mono small"><%= f.points %>/<%= f.max %></span></div><div class="small muted"><%= f.message %></div><% if (f.fix && !['spf','dkim','dmarc'].includes(f.key)) { %><div class="small mt-1"><span class="subtle">How to fix:</span> <%= f.fix %></div><% } %></div></li>
+          <% }) %>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="stack">
+    <div class="card">
+      <div class="card-header"><div class="card-title"><%- h.icon('ban') %>Blacklists</div><a class="btn btn-ghost btn-sm" href="/deliverability/blacklists">Details</a></div>
+      <div class="card-body">
+        <% if (!bl.checked) { %><p class="small muted mb-0">Not checked yet. Checks run daily, or with "Run checks now".</p>
+        <% } else if (bl.listed.length) { %>
+          <ul class="check-list">
+            <% bl.listed.forEach(function (r) { %><li><%- h.icon('circle-x', 'err-icon') %><div><strong><%= r.name %></strong><div class="small muted mono"><%= r.target %></div><% if (r.delist) { %><a class="small" href="<%= r.delist %>" target="_blank" rel="noopener">Request delisting <%- h.icon('external-link', 'icon-xs') %></a><% } %></div></li><% }) %>
+          </ul>
+        <% } else { %>
+          <div class="row"><%- h.icon('circle-check', 'ok-icon') %><span>Clean on <%= (blRaw.results || []).filter((r) => !r.error).length %> checks</span></div>
+          <div class="small subtle mt-1">Checked <%= h.timeAgo(bl.checked_at) %></div>
+        <% } %>
+      </div>
+    </div>
+
+    <% if (isAdmin) { %>
+    <form class="card" method="post" action="/deliverability/domains/<%= d.id %>/settings">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="card-header"><div class="card-title"><%- h.icon('settings') %>Domain settings</div></div>
+      <div class="card-body">
+        <div class="field"><label for="dkim_selector">DKIM selector</label><input id="dkim_selector" type="text" name="dkim_selector" value="<%= d.dkim_selector || 'x' %>"><span class="help">DirectAdmin uses <code>x</code> by default.</span></div>
+        <div class="field"><label for="sending_ip">Sending IP (optional)</label><input id="sending_ip" type="text" name="sending_ip" value="<%= d.sending_ip || '' %>" placeholder="Auto-detected"><span class="help">Learned automatically from placement tests; set it if detection is wrong.</span></div>
+        <div class="field"><label for="daily_cap">Domain daily cap</label><input id="daily_cap" type="number" name="daily_cap" min="0" value="<%= d.daily_cap || 0 %>"><span class="help">Max emails per day across all mailboxes on this domain. 0 = unlimited.</span></div>
+      </div>
+      <div class="card-footer"><button class="btn btn-primary" type="submit">Save</button></div>
+    </form>
+    <% } %>
+
+    <div class="card">
+      <div class="card-header"><div class="card-title"><%- h.icon('mail') %>Mailboxes</div></div>
+      <div class="list">
+        <% mailboxes.forEach(function (m) { %>
+          <a class="list-item" href="/mailboxes/<%= m.id %>"><span class="grow truncate small"><%= m.email %></span><%- h.badge(m.status) %><span class="mono small"><%= m.health_score ?? '–' %></span></a>
+        <% }) %>
+      </div>
+    </div>
+
+    <% if (tests.length) { %>
+    <div class="card">
+      <div class="card-header"><div class="card-title"><%- h.icon('inbox') %>Recent tests</div></div>
+      <div class="list">
+        <% tests.forEach(function (t) { %><a class="list-item" href="/deliverability/placement/<%= t.id %>"><span class="grow truncate small"><%= t.subject || 'Test' %></span><%- h.badge(t.status) %></a><% }) %>
+      </div>
+    </div>
+    <% } %>
+
+    <% if (history.length) { %>
+    <div class="card">
+      <div class="card-header"><div class="card-title"><%- h.icon('history') %>DNS score history</div></div>
+      <div class="list">
+        <% history.forEach(function (x) { %><div class="list-item small"><span class="grow"><%= h.dateTime(x.checked_at) %></span><strong><%= x.score %></strong>/100</div><% }) %>
+      </div>
+    </div>
+    <% } %>
+  </div>
+</div>

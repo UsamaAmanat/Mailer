@@ -1,0 +1,127 @@
+<%- include('_header') %>
+<%
+  const maxFunnel = Math.max(1, ov.funnel[0].n);
+  const statusTotal = ov.statuses.reduce((a, s) => a + s.n, 0) || 1;
+%>
+
+<% if (campaign.status === 'draft') { %>
+  <div class="alert alert-info">
+    <%- h.icon('info') %>
+    <div class="grow"><div class="alert-title">This campaign is a draft</div>Finish the sequence, enroll leads and pick mailboxes, then review the launch checklist.</div>
+    <% if (canEdit) { %><a class="btn btn-sm btn-primary" href="/campaigns/<%= campaign.id %>/launch">Launch checklist</a><% } %>
+  </div>
+<% } %>
+
+<div class="grid grid-5 mb-4">
+  <div class="stat">
+    <span class="stat-icon"><%- h.icon('users', 'icon-sm') %></span>
+    <div class="stat-label">Enrolled</div>
+    <div class="stat-value"><%= h.num(ov.enrolled) %></div>
+    <div class="stat-sub"><%= h.num(ov.active) %> in progress</div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon purple"><%- h.icon('send', 'icon-sm') %></span>
+    <div class="stat-label">Emails sent</div>
+    <div class="stat-value"><%= h.num(ov.sent) %></div>
+    <div class="stat-sub"><%= h.num(ov.contacted) %> leads contacted</div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon teal"><%- h.icon('reply', 'icon-sm') %></span>
+    <div class="stat-label">Reply rate</div>
+    <div class="stat-value"><%= h.pct(ov.replied, ov.contacted) %></div>
+    <div class="stat-sub"><%= h.num(ov.replied) %> replies</div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon green"><%- h.icon('thumbs-up', 'icon-sm') %></span>
+    <div class="stat-label">Positive</div>
+    <div class="stat-value"><%= h.num(ov.interested) %></div>
+    <div class="stat-sub"><%= h.num(ov.meetings) %> meetings · <%= h.pct(ov.interested, ov.contacted) %></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon <%= ov.sent && ov.bounced / ov.sent > 0.05 ? 'red' : 'amber' %>"><%- h.icon('mail-x', 'icon-sm') %></span>
+    <div class="stat-label">Bounce rate</div>
+    <div class="stat-value"><%= h.pct(ov.bounced, ov.sent) %></div>
+    <div class="stat-sub"><%= h.num(ov.bounced) %> bounced · <%= h.num(ov.unsub) %> unsubscribed</div>
+  </div>
+</div>
+
+<div class="grid grid-sidebar">
+  <div class="col gap-lg">
+    <div class="card">
+      <div class="card-header">
+        <div><div class="card-title"><%- h.icon('chart-line') %>Last 14 days</div><div class="card-subtitle">Sends, opens and replies per day (<%= settings.timezone %>)</div></div>
+      </div>
+      <div class="card-body">
+        <div class="chart-box"><canvas data-chart data-chart-config="<%= JSON.stringify(chart) %>" aria-label="Daily activity chart" role="img"></canvas></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><div class="card-title"><%- h.icon('filter') %>Funnel</div></div>
+      <div class="card-body">
+        <div class="funnel">
+          <% ov.funnel.forEach(function (f, i) { %>
+            <div class="funnel-row">
+              <span class="semibold"><%= f.label %></span>
+              <div class="funnel-bar"><span style="width:<%= (f.n / maxFunnel * 100).toFixed(1) %>%"></span></div>
+              <span class="text-right nowrap"><strong><%= h.num(f.n) %></strong> <span class="subtle small"><%= i ? h.pct(f.n, ov.funnel[0].n, 0) : '' %></span></span>
+            </div>
+          <% }) %>
+        </div>
+        <p class="help mt-3 mb-0">Opens are only tracked for HTML steps with open tracking on, and are inflated by Apple Mail Privacy Protection. Replies are the most reliable signal.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="col gap-lg">
+    <div class="card">
+      <div class="card-header"><div class="card-title"><%- h.icon('chart-pie') %>Lead status</div></div>
+      <div class="card-body">
+        <% if (!ov.statuses.length) { %>
+          <p class="muted mb-0">No leads enrolled yet. <% if (canEdit) { %><a href="/campaigns/<%= campaign.id %>/leads">Add leads</a><% } %></p>
+        <% } else { %>
+          <div class="col">
+          <% ov.statuses.forEach(function (s) { %>
+            <a class="status-row" href="/campaigns/<%= campaign.id %>/leads?status=<%= s.status %>">
+              <span class="row-between"><%- h.badge(s.status) %><span class="semibold"><%= h.num(s.n) %></span></span>
+              <span class="progress <%= statusColors[s.status] === 'red' ? 'red' : statusColors[s.status] === 'amber' ? 'amber' : statusColors[s.status] === 'green' ? 'green' : '' %>"><span style="width:<%= (s.n / statusTotal * 100).toFixed(1) %>%"></span></span>
+            </a>
+          <% }) %>
+          </div>
+        <% } %>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><div class="card-title"><%- h.icon('calendar-range') %>7-day forecast</div></div>
+      <div class="card-body <%= forecast && forecast.length ? 'flush' : '' %>">
+        <% if (forecast && forecast.length) { %>
+          <table class="table table-compact">
+            <thead><tr><th>Day</th><th class="num">New</th><th class="num">Follow-ups</th><th class="num">Total</th></tr></thead>
+            <tbody>
+              <% forecast.forEach(function (f) { %>
+                <tr><td class="nowrap"><%= f.day %></td><td class="num"><%= h.num(f.newLeads) %></td><td class="num"><%= h.num(f.followups) %></td><td class="num semibold"><%= h.num(f.total) %></td></tr>
+              <% }) %>
+            </tbody>
+          </table>
+        <% } else { %>
+          <p class="muted small mb-0">The forecast appears once the sending engine is running and the campaign has leads and mailboxes.</p>
+        <% } %>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><div class="card-title"><%- h.icon('settings-2') %>Setup</div></div>
+      <div class="card-body">
+        <dl class="kv">
+          <dt>Sending days</dt><dd><%= (settings.schedule.days || []).map(function (d) { return ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][d - 1]; }).join(', ') || '—' %></dd>
+          <dt>Windows</dt><dd><%= (settings.schedule.windows || []).map(function (w) { return w.start + '–' + w.end; }).join(', ') %></dd>
+          <dt>Timezone</dt><dd><%= settings.timezone_mode === 'lead' ? "Lead's timezone (fallback " + settings.timezone + ')' : settings.timezone %></dd>
+          <dt>New leads / day</dt><dd><%= settings.daily_new_leads ? h.num(settings.daily_new_leads) : 'No campaign cap' %></dd>
+          <dt>Tracking</dt><dd><%= [settings.track_opens && 'opens', settings.track_clicks && 'clicks'].filter(Boolean).join(' + ') || 'Off' %></dd>
+          <dt>On reply</dt><dd><%= settings.stop_on_reply ? 'Stop sequence' : 'Continue' %></dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+</div>

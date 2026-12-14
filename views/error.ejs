@@ -1,0 +1,14 @@
+<div class="card">
+  <div class="card-body">
+    <div class="empty">
+      <div class="empty-icon" style="<%= status >= 500 ? 'background:var(--red-soft);color:var(--red-text)' : '' %>">
+        <%- h.icon(status === 404 ? 'compass' : status === 403 ? 'lock' : 'triangle-alert') %>
+      </div>
+      <h3><%= status === 404 ? 'Page not found' : status === 403 ? 'Access denied' : status === 422 ? 'Please check your input' : 'Something went wrong' %></h3>
+      <p><%= message %></p>
+      <div class="row" style="justify-content:center">
+        <a class="btn btn-primary" href="/"><%- h.icon('house') %>Back to dashboard</a>
+      </div>
+    </div>
+  </div>
+</div>

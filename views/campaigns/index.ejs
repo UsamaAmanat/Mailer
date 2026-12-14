@@ -1,0 +1,105 @@
+<%
+  const tabDefs = [['active', 'Active'], ['draft', 'Drafts'], ['paused', 'Paused'], ['completed', 'Completed'], ['archived', 'Archived'], ['all', 'All']];
+  const countFor = (k) => k === 'all' ? total : (counts[k] || 0);
+%>
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Campaigns</h1>
+    <p class="page-subtitle">Multi-step sequences with branching, A/B tests and smart scheduling.</p>
+  </div>
+  <% if (canWrite) { %>
+  <div class="page-actions">
+    <a class="btn" href="/templates"><%- h.icon('file-text') %>Templates</a>
+    <a class="btn btn-primary" href="/campaigns/new"><%- h.icon('plus') %>New campaign</a>
+  </div>
+  <% } %>
+</div>
+
+<nav class="tabs" aria-label="Campaign status">
+  <% tabDefs.forEach(function (t) { %>
+    <a class="tab <%= tab === t[0] ? 'active' : '' %>" href="/campaigns<%= h.qs({ status: t[0], q: q }) %>">
+      <%= t[1] %><span class="badge <%= tab === t[0] ? 'badge-blue' : 'badge-gray' %>"><%= h.num(countFor(t[0])) %></span>
+    </a>
+  <% }) %>
+</nav>
+
+<div class="card">
+  <form class="toolbar" method="get" action="/campaigns" role="search">
+    <input type="hidden" name="status" value="<%= tab %>">
+    <div class="search">
+      <%- h.icon('search') %>
+      <input class="input" type="search" name="q" value="<%= q %>" placeholder="Search campaigns…" aria-label="Search campaigns">
+    </div>
+    <% if (q) { %><a class="btn btn-ghost btn-sm" href="/campaigns<%= h.qs({ status: tab }) %>">Clear</a><% } %>
+  </form>
+
+  <% if (!page.rows.length) { %>
+    <% if (total === 0) { %>
+      <%- include('../partials/empty', { icon: 'send', title: 'Create your first campaign', text: 'Build a multi-step sequence, add leads from your sheet and start sending from your own mailboxes.', action: canWrite ? { href: '/campaigns/new', label: 'New campaign', icon: 'plus' } : null }) %>
+    <% } else { %>
+      <%- include('../partials/empty', { icon: 'search-x', title: 'No campaigns here', text: q ? 'No campaigns match your search.' : 'There are no campaigns with this status.', action: null }) %>
+    <% } %>
+  <% } else { %>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Campaign</th>
+          <th>Status</th>
+          <th class="num">Leads</th>
+          <th class="num">Sent</th>
+          <th class="num hide-sm">Reply rate</th>
+          <th class="num hide-sm">Positive</th>
+          <th class="num hide-sm">Bounce</th>
+          <th class="hide-sm">Updated</th>
+          <th class="w-1"><span class="sr-only">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <% page.rows.forEach(function (c) { const s = rowStats[c.id] || {}; const bounceRate = s.sent ? s.bounced / s.sent : 0; %>
+        <tr data-href="/campaigns/<%= c.id %>">
+          <td style="max-width:340px">
+            <a class="table-link truncate" style="display:block" href="/campaigns/<%= c.id %>"><%= c.name %></a>
+            <span class="cell-sub truncate"><%= c.owner_name || c.owner_email || '—' %><%= c.description ? ' · ' + c.description : '' %></span>
+          </td>
+          <td><%- h.badge(c.status) %></td>
+          <td class="num"><%= h.num(s.leads) %></td>
+          <td class="num"><%= h.num(s.sent) %></td>
+          <td class="num hide-sm"><%= h.pct(s.replies, s.contacted) %></td>
+          <td class="num hide-sm"><%= h.num(s.positive) %></td>
+          <td class="num hide-sm <%= bounceRate > 0.05 ? 'text-red' : bounceRate > 0.03 ? 'text-amber' : '' %>"><%= h.pct(s.bounced, s.sent) %></td>
+          <td class="hide-sm subtle nowrap"><%= h.timeAgo(c.updated_at) %></td>
+          <td>
+            <details class="dropdown">
+              <summary class="btn btn-ghost btn-icon btn-sm" aria-label="Actions for <%= c.name %>"><%- h.icon('ellipsis') %></summary>
+              <div class="dropdown-menu">
+                <a class="dropdown-item" href="/campaigns/<%= c.id %>/sequence"><%- h.icon('git-branch') %>Edit sequence</a>
+                <a class="dropdown-item" href="/campaigns/<%= c.id %>/leads"><%- h.icon('users') %>Leads</a>
+                <% if (canWrite) { %>
+                  <% if (c.status === 'active' || c.status === 'scheduled') { %>
+                  <form method="post" action="/campaigns/<%= c.id %>/pause"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="return_to" value="list">
+                    <button class="dropdown-item" type="submit"><%- h.icon('pause') %>Pause</button></form>
+                  <% } else if (c.status === 'paused' && c.launched_at) { %>
+                  <form method="post" action="/campaigns/<%= c.id %>/resume"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="return_to" value="list">
+                    <button class="dropdown-item" type="submit"><%- h.icon('play') %>Resume</button></form>
+                  <% } %>
+                  <form method="post" action="/campaigns/<%= c.id %>/duplicate"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                    <button class="dropdown-item" type="submit"><%- h.icon('copy') %>Duplicate</button></form>
+                  <% if (c.status !== 'archived') { %>
+                  <form method="post" action="/campaigns/<%= c.id %>/archive" data-confirm="Archive “<%= c.name %>”? Sending stops."><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="return_to" value="list">
+                    <button class="dropdown-item" type="submit"><%- h.icon('archive') %>Archive</button></form>
+                  <% } %>
+                  <div class="dropdown-divider"></div>
+                  <a class="dropdown-item danger" href="/campaigns/<%= c.id %>/settings#danger"><%- h.icon('trash-2') %>Delete…</a>
+                <% } %>
+              </div>
+            </details>
+          </td>
+        </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+  <%- include('../partials/pagination', { p: page, query: query, base: '/campaigns' }) %>
+  <% } %>
+</div>

@@ -1,0 +1,5 @@
+<nav class="tabs" aria-label="Deliverability sections">
+  <% [['overview', '/deliverability', 'Domains & health', 'shield-check'], ['blacklists', '/deliverability/blacklists', 'Blacklists', 'ban'], ['warmup', '/deliverability/warmup', 'Warm-up', 'flame'], ['seeds', '/deliverability/seeds', 'Seed accounts', 'sprout'], ['placement', '/deliverability/placement', 'Placement tests', 'inbox'], ['validate', '/deliverability/validate', 'Email validation', 'list-checks']].forEach(function (t) { %>
+    <a class="tab <%= section === t[0] ? 'active' : '' %>" href="<%= t[1] %>"><%- h.icon(t[3], 'icon-sm') %><%= t[2] %></a>
+  <% }) %>
+</nav>

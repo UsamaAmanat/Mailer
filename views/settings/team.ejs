@@ -1,0 +1,121 @@
+<%- include('_header', { heading: 'Team', subtitle: 'Invite teammates and manage roles. Admins manage everything; members run their own campaigns; viewers have read-only access.' }) %>
+<div class="settings-layout">
+  <%- include('_nav') %>
+  <div class="stack">
+    <% if (links) { %>
+      <div class="alert alert-success">
+        <%- h.icon('link') %>
+        <div class="grow" style="min-width:0">
+          <div class="alert-title"><%= links.kind === 'invite' ? 'Invitation link' : 'Password reset link' %> for <%= links.email %></div>
+          <p class="small"><%= links.emailed ? 'It was also emailed to them.' : 'Share this link with them securely. It will not be shown again.' %></p>
+          <div class="input-group">
+            <input class="input mono" id="team-link" type="text" readonly value="<%= links.link %>">
+            <button class="btn" type="button" data-copy-target="#team-link"><%- h.icon('copy') %>Copy</button>
+          </div>
+        </div>
+      </div>
+    <% } %>
+
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title"><%- h.icon('users') %>Members <span class="badge badge-gray"><%= users.length %></span></div>
+        <button class="btn btn-primary btn-sm" type="button" data-open-modal="invite-modal"><%- h.icon('user-plus') %>Invite</button>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>User</th><th>Role</th><th>Status</th><th>2FA</th><th>Last login</th><th class="w-1"></th></tr></thead>
+          <tbody>
+          <% users.forEach(function (u) { const self = Number(u.id) === Number(user.id); %>
+            <tr>
+              <td>
+                <div class="row">
+                  <span class="avatar avatar-sm"><%= h.initials(u.name, u.email) %></span>
+                  <span>
+                    <span class="semibold"><%= u.name || '—' %></span><% if (u.is_owner) { %> <span class="badge badge-purple badge-sm">Owner</span><% } %><% if (self) { %> <span class="badge badge-gray badge-sm">You</span><% } %>
+                    <span class="cell-sub"><%= u.email %><% if (u.role === 'member') { %> · <%= u.mailboxCount %> mailbox<%= u.mailboxCount === 1 ? '' : 'es' %><% } %></span>
+                  </span>
+                </div>
+              </td>
+              <td>
+                <% if (u.is_owner) { %>
+                  <%- h.badge('active', 'Admin') %>
+                <% } else { %>
+                <form method="post" action="/settings/team/<%= u.id %>/role" class="inline-form">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                  <select class="select select-sm" name="role" data-autosubmit aria-label="Role for <%= u.email %>" style="width:auto">
+                    <% roles.forEach(function (r) { %><option value="<%= r %>" <%= u.role === r ? 'selected' : '' %>><%= h.label(r) %></option><% }) %>
+                  </select>
+                </form>
+                <% } %>
+              </td>
+              <td>
+                <% if (u.pending) { %>
+                  <%- Number(u.invite_expires_at) < Date.now() ? h.badge('failed', 'Invite expired') : h.badge('scheduled', 'Invited') %>
+                <% } else { %>
+                  <%- u.is_active ? h.badge('active') : h.badge('disabled', 'Deactivated') %>
+                <% } %>
+              </td>
+              <td><%- u.totp_enabled ? '<span class="badge badge-green">On</span>' : '<span class="badge badge-gray">Off</span>' %></td>
+              <td class="small muted"><%= u.last_login_at ? h.timeAgo(u.last_login_at) : 'Never' %></td>
+              <td class="w-1">
+                <details class="dropdown">
+                  <summary class="btn btn-ghost btn-icon btn-sm" aria-label="Actions for <%= u.email %>"><%- h.icon('ellipsis') %></summary>
+                  <div class="dropdown-menu">
+                    <% if (u.pending) { %>
+                      <form method="post" action="/settings/team/<%= u.id %>/resend-invite"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="dropdown-item" type="submit"><%- h.icon('mail') %>New invite link</button></form>
+                      <form method="post" action="/settings/team/<%= u.id %>/delete" data-confirm="Delete this invitation?"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="dropdown-item danger" type="submit"><%- h.icon('trash-2') %>Delete invitation</button></form>
+                    <% } else { %>
+                      <form method="post" action="/settings/team/<%= u.id %>/reset-link"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="dropdown-item" type="submit"><%- h.icon('key-round') %>Password reset link</button></form>
+                      <% if (!self && !u.is_owner) { %>
+                        <% if (u.is_active) { %>
+                          <form method="post" action="/settings/team/<%= u.id %>/deactivate" data-confirm="Deactivate <%= u.email %>? They will be signed out immediately."><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="dropdown-item danger" type="submit"><%- h.icon('user-x') %>Deactivate</button></form>
+                        <% } else { %>
+                          <form method="post" action="/settings/team/<%= u.id %>/reactivate"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="dropdown-item" type="submit"><%- h.icon('user-check') %>Reactivate</button></form>
+                        <% } %>
+                      <% } %>
+                    <% } %>
+                  </div>
+                </details>
+              </td>
+            </tr>
+          <% }) %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <p class="small subtle">Assign mailboxes to members from each mailbox's settings page.</p>
+  </div>
+</div>
+
+<dialog class="modal" id="invite-modal" aria-labelledby="invite-title">
+  <form method="post" action="/settings/team/invite">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div class="modal-header">
+      <div class="modal-title" id="invite-title">Invite a teammate</div>
+      <button class="btn btn-ghost btn-icon btn-sm" type="button" data-close-modal aria-label="Close"><%- h.icon('x') %></button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label class="req" for="inv-email">Email</label>
+        <input id="inv-email" type="email" name="email" required autofocus>
+      </div>
+      <div class="field">
+        <label for="inv-name">Name</label>
+        <input id="inv-name" type="text" name="name" maxlength="120">
+      </div>
+      <div class="field">
+        <label>Role</label>
+        <div class="choice-cards">
+          <label class="choice-card"><input type="radio" name="role" value="member" checked><strong>Member</strong><span>Runs own campaigns with assigned mailboxes.</span></label>
+          <label class="choice-card"><input type="radio" name="role" value="admin"><strong>Admin</strong><span>Full access including settings.</span></label>
+          <label class="choice-card"><input type="radio" name="role" value="viewer"><strong>Viewer</strong><span>Read-only reports and campaigns.</span></label>
+        </div>
+      </div>
+      <p class="small muted mb-0">The invitation link is valid for 7 days. If a system mailbox is configured, it is emailed automatically.</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" type="button" data-close-modal>Cancel</button>
+      <button class="btn btn-primary" type="submit"><%- h.icon('send') %>Create invitation</button>
+    </div>
+  </form>
+</dialog>

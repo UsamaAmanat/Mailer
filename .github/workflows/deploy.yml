@@ -1,0 +1,66 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # Full install (dev deps included) so the test suite can run.
+      - run: npm ci
+      # A failing test stops the release; the live app keeps running.
+      - run: npm test
+
+      # Production dependencies only. All are pure JavaScript, so the Linux
+      # node_modules built here run unchanged on the server.
+      - name: Prune to production dependencies
+        run: npm ci --omit=dev
+
+      - name: Upload and restart
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # -4 avoids a dead IPv6 address, which GitHub runners often try first.
+          if [ -z "$SSH_PORT" ]; then
+            SSH_PORT=22
+          fi
+          SSH_OPTS="ssh -4 -i ~/.ssh/deploy_key -p $SSH_PORT -o StrictHostKeyChecking=accept-new"
+          # Excluded paths are never uploaded and never deleted on the server:
+          # runtime folders (logs, uploads, backups, data), LiteSpeed's tmp/ and
+          # stderr.log, and a server-side .env if one exists.
+          rsync -az --delete \
+            --exclude '.git/' \
+            --exclude '.github/' \
+            --exclude 'test/' \
+            --exclude 'tmp/' \
+            --exclude 'stderr.log' \
+            --exclude 'logs/' \
+            --exclude 'uploads/' \
+            --exclude 'backups/' \
+            --exclude 'data/' \
+            --exclude '.env' \
+            -e "$SSH_OPTS" \
+            ./ \
+            "$SSH_USER@$SSH_HOST:/home/$SSH_USER/apps/mailer/"
+          # LiteSpeed keeps the old app in memory. restart.txt does not recycle it.
+          $SSH_OPTS "$SSH_USER@$SSH_HOST" "bash -s -- $SSH_USER" < .github/scripts/restart-node.sh

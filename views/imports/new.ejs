@@ -1,0 +1,68 @@
+<div class="breadcrumb"><a href="/imports">Imports</a><%- h.icon('chevron-right', 'icon-xs') %><span>New import</span></div>
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Import leads</h1>
+    <p class="page-subtitle">Each row is a lead. Columns can hold standard fields, custom data, personalized snippets, or a complete subject/body for a specific step.</p>
+  </div>
+</div>
+<%- include('_stepper', { step: 1 }) %>
+
+<div class="grid grid-sidebar">
+  <form class="card" method="post" action="/imports?_csrf=<%= encodeURIComponent(csrfToken) %>" enctype="multipart/form-data">
+    <input type="hidden" name="campaign_id" value="<%= campaignId %>">
+    <div class="card-body">
+      <div class="field">
+        <span class="label">Where are your leads?</span>
+        <div class="source-cards">
+          <label class="choice-card">
+            <input type="radio" name="source" value="file" <%= source === 'file' ? 'checked' : '' %>>
+            <%- h.icon('file-spreadsheet') %><strong>Upload a file</strong><span>CSV, TSV or Excel (.xlsx), up to 20 MB</span>
+          </label>
+          <label class="choice-card">
+            <input type="radio" name="source" value="gsheet" <%= source === 'gsheet' ? 'checked' : '' %>>
+            <%- h.icon('sheet') %><strong>Google Sheet</strong><span>Paste a share or "Publish to web" link</span>
+          </label>
+        </div>
+      </div>
+
+      <div data-show-when="source=file">
+        <label class="dropzone" data-dropzone>
+          <input type="file" name="file" accept=".csv,.tsv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+          <%- h.icon('upload', 'icon-xl') %>
+          <div class="semibold" data-dropzone-label>Drop your file here or click to browse</div>
+          <div class="help mt-1">The first row must contain column headers. Commas, semicolons and tabs are detected automatically.</div>
+        </label>
+      </div>
+
+      <div data-show-when="source=gsheet" hidden>
+        <div class="field">
+          <label for="sheet_url">Google Sheet link</label>
+          <input id="sheet_url" type="url" name="sheet_url" placeholder="https://docs.google.com/spreadsheets/d/…">
+          <span class="help">Share the sheet as "Anyone with the link can view", or use File → Share → Publish to web → CSV. To import a specific tab, open it first so the link contains <code>gid=</code>.</span>
+        </div>
+        <div class="field">
+          <label for="sheet_name">Name</label>
+          <input id="sheet_name" type="text" name="sheet_name" placeholder="e.g. Q1 SaaS founders">
+        </div>
+      </div>
+    </div>
+    <div class="card-footer">
+      <a class="btn btn-ghost" href="/imports">Cancel</a>
+      <button class="btn btn-primary" type="submit">Continue<%- h.icon('arrow-right') %></button>
+    </div>
+  </form>
+
+  <div class="card">
+    <div class="card-header"><div class="card-title"><%- h.icon('lightbulb') %>Sheet layout tips</div></div>
+    <div class="card-body small">
+      <p class="muted">Recommended columns:</p>
+      <ul class="check-list">
+        <li><%- h.icon('circle-check', 'icon-sm ok-icon') %><div><strong>email</strong> — required</div></li>
+        <li><%- h.icon('circle-check', 'icon-sm ok-icon') %><div><strong>first_name, last_name, company, title, country, timezone</strong> — standard fields</div></li>
+        <li><%- h.icon('circle-check', 'icon-sm ok-icon') %><div><strong>icebreaker, pain_point…</strong> — become <code>{{icebreaker}}</code> variables</div></li>
+        <li><%- h.icon('circle-check', 'icon-sm ok-icon') %><div><strong>step1_subject, step1_body, step2_body…</strong> — replace that step's email for this lead; empty cells use the campaign template</div></li>
+      </ul>
+      <a class="btn btn-sm mt-2" href="/imports/sample.csv" download><%- h.icon('download') %>Download sample CSV</a>
+    </div>
+  </div>
+</div>

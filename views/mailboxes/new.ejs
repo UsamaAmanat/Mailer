@@ -1,0 +1,90 @@
+<div class="breadcrumb"><a href="/mailboxes">Mailboxes</a><%- h.icon('chevron-right', 'icon-xs') %><span>Connect</span></div>
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Connect a mailbox</h1>
+    <p class="page-subtitle">For DirectAdmin hosting you only need the email address and its password.</p>
+  </div>
+</div>
+
+<% if (typeof error !== 'undefined' && error) { %>
+  <div class="alert alert-danger"><%- h.icon('circle-alert') %><div><%= error %></div></div>
+<% } %>
+
+<div class="grid grid-sidebar">
+  <form class="card" method="post" action="/mailboxes" id="mailbox-form">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div class="card-body">
+      <div class="form-section">
+        <div class="form-section-title">Account</div>
+        <div class="form-row">
+          <div class="field">
+            <label class="req" for="email">Email address</label>
+            <input id="email" type="email" name="email" value="<%= form.email || '' %>" placeholder="sam@yourdomain.com" required autofocus>
+          </div>
+          <div class="field">
+            <label for="display_name">Sender name</label>
+            <input id="display_name" type="text" name="display_name" value="<%= form.display_name || '' %>" placeholder="Sam Carter">
+            <span class="help">Shown as the "From" name.</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-section">
+        <div class="form-section-title">Connection</div>
+        <%- include('_server_fields', { form, presets, editing: false }) %>
+        <div class="row mt-3">
+          <button class="btn" type="button" hx-post="/mailboxes/test" hx-include="#mailbox-form" hx-target="#test-result" hx-indicator="#test-btn" id="test-btn">
+            <span class="btn-spinner"></span><%- h.icon('plug-zap') %>Test connection
+          </button>
+          <span class="subtle small">Checks SMTP login and IMAP access without saving.</span>
+        </div>
+        <div id="test-result" class="mt-3" aria-live="polite"></div>
+      </div>
+
+      <div class="form-section">
+        <div class="form-section-title">Sending limits</div>
+        <div class="form-row">
+          <div class="field">
+            <label for="daily_limit">Daily limit</label>
+            <input id="daily_limit" type="number" name="daily_limit" min="1" max="5000" value="<%= form.daily_limit || 30 %>">
+            <span class="help">30–50 per mailbox per day is a safe cold-email range.</span>
+          </div>
+          <div class="field">
+            <label for="min_gap_s">Min gap (seconds)</label>
+            <input id="min_gap_s" type="number" name="min_gap_s" min="0" value="<%= form.min_gap_s || 90 %>">
+          </div>
+          <div class="field">
+            <label for="max_gap_s">Max gap (seconds)</label>
+            <input id="max_gap_s" type="number" name="max_gap_s" min="0" value="<%= form.max_gap_s || 240 %>">
+          </div>
+        </div>
+        <label class="check mb-2"><input type="checkbox" name="warmup_enabled" checked><span>Join the warm-up pool<span class="check-desc">Exchanges natural emails with your other mailboxes and seed accounts to build reputation.</span></span></label>
+        <label class="check"><input type="checkbox" name="activate_now"><span>Skip the 14-day warming period<span class="check-desc">Only for mailboxes that already have a sending history.</span></span></label>
+      </div>
+    </div>
+    <div class="card-footer">
+      <a class="btn btn-ghost" href="/mailboxes">Cancel</a>
+      <button class="btn btn-primary" type="submit"><%- h.icon('mail-plus') %>Connect mailbox</button>
+    </div>
+  </form>
+
+  <aside class="stack">
+    <div class="card">
+      <div class="card-header"><div class="card-title"><%- h.icon('info') %>DirectAdmin tips</div></div>
+      <div class="card-body small muted">
+        <ul class="check-list">
+          <li><%- h.icon('circle-check', 'ok-icon') %><div>Create the mailbox in DirectAdmin → <strong>E-mail Manager → E-mail Accounts</strong>.</div></li>
+          <li><%- h.icon('circle-check', 'ok-icon') %><div>Enable <strong>DKIM</strong> for the domain (E-mail Manager → DKIM).</div></li>
+          <li><%- h.icon('circle-check', 'ok-icon') %><div>Ask your host for its <strong>outbound limit per hour</strong> and set it in Settings.</div></li>
+          <li><%- h.icon('triangle-alert', 'warn-icon') %><div>Prefer a <strong>separate outreach domain</strong> rather than your main business domain.</div></li>
+        </ul>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-body small muted">
+        <strong style="color:var(--text)">Why warming?</strong>
+        <p class="mt-1 mb-0">New mailboxes start in <em>warming</em> for 14 days, then ramp up gradually (5/day + 2/day) to their daily limit. This protects your domain's reputation.</p>
+      </div>
+    </div>
+  </aside>
+</div>

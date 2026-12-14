@@ -1,0 +1,55 @@
+<%- include('_header', { heading: 'Sending', subtitle: 'Global limits that apply across every mailbox and campaign.' }) %>
+<div class="settings-layout">
+  <%- include('_nav') %>
+  <div class="stack">
+    <div class="card <%= sending.paused ? 'paused-banner' : '' %>">
+      <div class="card-body row-between row-wrap">
+        <div class="row gap-lg">
+          <span class="stat-icon <%= sending.paused ? 'amber' : 'green' %>" style="float:none"><%- h.icon(sending.paused ? 'pause' : 'play', 'icon-sm') %></span>
+          <div>
+            <div class="semibold"><%= sending.paused ? 'All sending is paused' : 'Sending is active' %></div>
+            <div class="small muted"><%= sending.paused ? 'No campaign emails leave the server until you resume.' : 'Emergency stop: pauses every campaign and mailbox immediately (FR-SND-9).' %></div>
+          </div>
+        </div>
+        <form method="post" action="/settings/sending/toggle" <%- sending.paused ? '' : 'data-confirm="Pause ALL sending now?"' %>>
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="btn <%= sending.paused ? 'btn-primary' : 'btn-danger' %>" type="submit"><%- h.icon(sending.paused ? 'play' : 'pause') %><%= sending.paused ? 'Resume sending' : 'Pause all sending' %></button>
+        </form>
+      </div>
+    </div>
+
+    <form class="card" method="post" action="/settings/sending">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="card-header"><div class="card-title"><%- h.icon('gauge') %>Limits</div></div>
+      <div class="card-body">
+        <div class="alert alert-info">
+          <%- h.icon('info') %>
+          <div>Set these to your hosting provider's outbound email limits. They are hard caps across all mailboxes (CON-4). Use <strong>0</strong> for unlimited.</div>
+        </div>
+        <div class="form-row">
+          <div class="field">
+            <label for="hourly">Global hourly cap</label>
+            <input id="hourly" type="number" min="0" name="global_hourly_cap" value="<%= sending.global_hourly_cap %>">
+            <span class="help">.env default: <%= envCaps.globalHourly %></span>
+          </div>
+          <div class="field">
+            <label for="daily">Global daily cap</label>
+            <input id="daily" type="number" min="0" name="global_daily_cap" value="<%= sending.global_daily_cap %>">
+            <span class="help">.env default: <%= envCaps.globalDaily %></span>
+          </div>
+          <div class="field">
+            <label for="stale">IMAP freshness guard (hours)</label>
+            <input id="stale" type="number" min="0" name="imap_stale_hours" value="<%= sending.imap_stale_hours %>">
+            <span class="help">Hold follow-ups from a mailbox whose inbox hasn't synced for this long (0 = off).</span>
+          </div>
+        </div>
+        <label class="switch mt-2">
+          <input type="checkbox" name="paused" <%= sending.paused ? 'checked' : '' %>>
+          <span class="track"></span>
+          <span>Pause all sending</span>
+        </label>
+      </div>
+      <div class="card-footer"><button class="btn btn-primary" type="submit">Save limits</button></div>
+    </form>
+  </div>
+</div>

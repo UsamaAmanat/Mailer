@@ -1,0 +1,48 @@
+/* Mailboxes & deliverability module styles (builds on app.css tokens). */
+
+a.stat { color: var(--text); display: block; }
+a.stat:hover { color: var(--text); border-color: var(--border-strong); }
+.stat.mb-active { border-color: var(--primary); box-shadow: 0 0 0 3px var(--ring); }
+
+/* connection test result */
+.test-result { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.test-row { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; background: var(--surface); }
+.test-row + .test-row { border-top: 1px solid var(--border); }
+.test-row.ok { background: color-mix(in srgb, var(--green-soft) 60%, var(--surface)); }
+.test-row.err { background: color-mix(in srgb, var(--red-soft) 60%, var(--surface)); }
+
+/* advanced server settings disclosure */
+details.mb-advanced { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; background: var(--surface-2); }
+details.mb-advanced > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; }
+details.mb-advanced > summary::-webkit-details-marker { display: none; }
+details.mb-advanced > summary::after { content: "▸"; margin-left: auto; color: var(--text-3); transition: transform 0.15s; }
+details.mb-advanced[open] > summary::after { transform: rotate(90deg); }
+
+/* segmented radio (bulk provider) */
+.seg-radio { position: relative; }
+.seg-radio input { position: absolute; opacity: 0; }
+.seg-radio span { display: inline-block; padding: 5px 12px; border-radius: 6px; color: var(--text-2); font-weight: 550; font-size: 13px; cursor: pointer; }
+.seg-radio input:checked + span { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+.seg-radio input:focus-visible + span { box-shadow: 0 0 0 3px var(--ring); }
+
+/* domain cards */
+.domain-card { display: block; color: var(--text); }
+.domain-card:hover { color: var(--text); }
+.domain-card h3 { font-size: 16px; }
+.domain-card-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); flex-wrap: wrap; }
+
+/* check lists inside cards */
+.factor-list li, .dns-list li { padding: 14px 18px; }
+.dns-list pre.record { margin-top: 4px; font-size: 12px; padding: 8px 10px; }
+.code-box pre { font-size: 12.5px; }
+
+/* numbered setup steps */
+ol.steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 12px; }
+ol.steps li { padding-left: 4px; }
+
+/* inbox vs spam bar */
+.split-bar { display: flex; height: 8px; border-radius: 999px; overflow: hidden; background: var(--surface-3); }
+.split-bar .in { background: var(--green); }
+.split-bar .sp { background: var(--red); opacity: 0.8; }
+
+.score-ring span { font-size: 15px; }

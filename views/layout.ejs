@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="<%= csrfToken %>">
+  <meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false,"historyCacheSize":0}'>
+  <meta name="color-scheme" content="light dark">
+  <title><%= typeof title !== 'undefined' && title ? title + ' · Mailer' : 'Mailer' %></title>
+  <link rel="icon" href="/public/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/public/css/app.css">
+  <% (styles || []).forEach(function (href) { %><link rel="stylesheet" href="<%= href %>">
+  <% }) %>
+  <script src="/public/js/theme.js"></script>
+</head>
+<body>
+<%
+  const navGroups = [
+    { label: null, items: [
+      { href: '/', icon: 'layout-dashboard', text: 'Dashboard', exact: true },
+    ]},
+    { label: 'Outreach', items: [
+      { href: '/campaigns', icon: 'send', text: 'Campaigns' },
+      { href: '/inbox', icon: 'inbox', text: 'Inbox', count: locals.nav && locals.nav.inboxUnread },
+      { href: '/leads', icon: 'users', text: 'Leads' },
+      { href: '/imports', icon: 'file-up', text: 'Imports' },
+      { href: '/templates', icon: 'file-text', text: 'Templates' },
+    ]},
+    { label: 'Deliverability', items: [
+      { href: '/mailboxes', icon: 'mail', text: 'Mailboxes' },
+      { href: '/deliverability', icon: 'shield-check', text: 'Health & Warm-up' },
+      { href: '/suppressions', icon: 'ban', text: 'Suppression list' },
+    ]},
+    { label: 'Insights', items: [
+      { href: '/reports', icon: 'chart-column', text: 'Reports' },
+    ]},
+    { label: 'Admin', items: [
+      { href: '/settings', icon: 'settings', text: 'Settings' },
+    ]},
+  ];
+  const isActive = (it) => it.exact ? currentPath === it.href : (currentPath === it.href || currentPath.startsWith(it.href + '/'));
+%>
+<div class="app">
+  <aside class="sidebar" aria-label="Main navigation">
+    <a class="sidebar-brand" href="/">
+      <span class="brand-mark"><%- h.icon('send') %></span>
+      <span class="brand-name">Mailer</span>
+    </a>
+    <nav class="sidebar-nav">
+      <% navGroups.forEach(function (g) { %>
+        <div class="nav-group">
+          <% if (g.label) { %><div class="nav-label"><%= g.label %></div><% } %>
+          <% g.items.forEach(function (it) { %>
+            <a class="nav-link <%= isActive(it) ? 'active' : '' %>" href="<%= it.href %>" <%- isActive(it) ? 'aria-current="page"' : '' %>>
+              <%- h.icon(it.icon) %><span><%= it.text %></span>
+              <% if (it.count) { %><span class="nav-count"><%= it.count > 99 ? '99+' : it.count %></span><% } %>
+            </a>
+          <% }) %>
+        </div>
+      <% }) %>
+    </nav>
+    <div class="sidebar-footer">
+      <details class="dropdown w-full">
+        <summary class="nav-link" style="padding:6px 8px">
+          <span class="avatar avatar-sm"><%= h.initials(user.name, user.email) %></span>
+          <span class="grow truncate" style="text-align:left">
+            <span class="semibold" style="color:var(--text)"><%= user.name || user.email %></span>
+            <span class="cell-sub truncate"><%= h.label(user.role) %></span>
+          </span>
+          <%- h.icon('chevrons-up-down', 'icon-sm') %>
+        </summary>
+        <div class="dropdown-menu left" style="bottom:calc(100% + 6px);top:auto;width:100%">
+          <div class="dropdown-header truncate"><%= user.email %></div>
+          <a class="dropdown-item" href="/account"><%- h.icon('user-round') %>Account & security</a>
+          <a class="dropdown-item" href="/notifications"><%- h.icon('bell') %>Notifications</a>
+          <button class="dropdown-item" type="button" data-theme-toggle><%- h.icon('sun-moon') %>Toggle theme</button>
+          <div class="dropdown-divider"></div>
+          <form method="post" action="/logout">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <button class="dropdown-item danger" type="submit"><%- h.icon('log-out') %>Sign out</button>
+          </form>
+        </div>
+      </details>
+    </div>
+  </aside>
+  <div class="sidebar-backdrop"></div>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="btn btn-ghost btn-icon menu-toggle" type="button" data-sidebar-toggle aria-label="Open menu"><%- h.icon('menu') %></button>
+      <form class="topbar-search" action="/leads" method="get" role="search">
+        <%- h.icon('search', 'icon-sm') %>
+        <input class="input" type="search" name="q" placeholder="Search leads by email, name, company…" aria-label="Search leads" value="<%= currentPath === '/leads' && query.q ? query.q : '' %>">
+      </form>
+      <div class="topbar-actions">
+        <% if (canWrite) { %>
+        <a class="btn btn-primary btn-sm hide-sm" href="/campaigns/new"><%- h.icon('plus') %>New campaign</a>
+        <% } %>
+        <a class="btn btn-ghost btn-icon" href="/inbox" aria-label="Inbox" title="Inbox" style="position:relative">
+          <%- h.icon('inbox') %>
+          <% if (locals.nav && locals.nav.inboxUnread) { %><span class="status-dot blue" style="position:absolute;top:7px;right:7px;width:7px;height:7px"></span><% } %>
+        </a>
+        <a class="btn btn-ghost btn-icon" href="/notifications" aria-label="Notifications" title="Notifications" style="position:relative">
+          <%- h.icon('bell') %>
+          <% if (locals.nav && locals.nav.notifications) { %><span class="status-dot red" style="position:absolute;top:7px;right:7px;width:7px;height:7px"></span><% } %>
+        </a>
+        <button class="btn btn-ghost btn-icon" type="button" data-theme-toggle aria-label="Toggle dark mode" title="Toggle theme"><%- h.icon('sun-moon') %></button>
+      </div>
+    </header>
+
+    <main class="content <%= typeof wide !== 'undefined' && wide ? 'content-wide' : '' %>" id="content">
+      <%- body %>
+    </main>
+  </div>
+</div>
+
+<% (flash || []).forEach(function (f) { %>
+  <div data-flash data-type="<%= f.type %>" data-message="<%= f.message %>" hidden></div>
+<% }) %>
+<div class="toasts" role="status" aria-live="polite"></div>
+
+<script src="/vendor/htmx.min.js"></script>
+<% if (typeof charts !== 'undefined' && charts) { %><script src="/vendor/chart.umd.min.js"></script><% } %>
+<script src="/public/js/app.js"></script>
+<% (scripts || []).forEach(function (src) { %><script src="<%= src %>"></script>
+<% }) %>
+</body>
+</html>

@@ -1,0 +1,29 @@
+<%- include('_header', { heading: 'Data retention', subtitle: 'How long tracking events and reply contents are kept (CMP-3). Cleanup runs daily.' }) %>
+<div class="settings-layout">
+  <%- include('_nav') %>
+  <div class="stack">
+    <form class="card" method="post" action="/settings/retention">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="card-body">
+        <div class="form-row">
+          <div class="field">
+            <label for="events_days">Tracking events (days)</label>
+            <input id="events_days" type="number" min="30" max="3650" name="events_days" value="<%= retention.events_days %>" required>
+            <span class="help">Opens, clicks and status events. Daily report totals are kept.</span>
+          </div>
+          <div class="field">
+            <label for="inbound_days">Reply contents (days)</label>
+            <input id="inbound_days" type="number" min="30" max="3650" name="inbound_days" value="<%= retention.inbound_days %>" required>
+            <span class="help">After this, reply bodies are erased; sender, date and category remain.</span>
+          </div>
+          <div class="field">
+            <label for="logs_days">Log files (days)</label>
+            <input id="logs_days" type="number" min="1" max="365" name="logs_days" value="<%= retention.logs_days %>" required>
+          </div>
+        </div>
+        <div class="alert alert-info mb-0"><%- h.icon('shield') %><div>IP addresses are never stored in clear text — only a keyed hash. Suppressed addresses are kept indefinitely so they are never emailed again.</div></div>
+      </div>
+      <div class="card-footer"><button class="btn btn-primary" type="submit">Save</button></div>
+    </form>
+  </div>
+</div>

@@ -1,0 +1,154 @@
+<%- include('_header', { heading: 'System status', subtitle: 'Background workers, job queue and cron setup (FR-SET-5).' }) %>
+<%
+  const fmtMs = (ms) => ms === null || ms === undefined ? '—' : ms < 1000 ? ms + ' ms' : (ms / 1000).toFixed(1) + ' s';
+  const every = (ms) => ms >= 86400000 ? 'daily' : ms >= 3600000 ? 'every ' + (ms / 3600000) + ' h' : 'every ' + (ms / 60000) + ' min';
+  const fmtBytes = (b) => !b ? '—' : b > 1073741824 ? (b / 1073741824).toFixed(2) + ' GB' : b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.round(b / 1024) + ' KB';
+%>
+<div class="settings-layout">
+  <%- include('_nav') %>
+  <div class="stack">
+    <% if (sending.paused) { %>
+      <div class="alert alert-warning"><%- h.icon('pause') %><div class="grow"><div class="alert-title">All sending is paused</div>Workers still run, but no campaign emails are sent.</div><a class="btn btn-sm" href="/settings/sending">Manage</a></div>
+    <% } %>
+    <% if (workers.some(function (w) { return w.stale; })) { %>
+      <div class="alert alert-danger"><%- h.icon('triangle-alert') %><div><div class="alert-title">Some workers are not running</div>Check that the cron jobs below are installed in DirectAdmin → Cron Jobs.</div></div>
+    <% } %>
+
+    <div class="grid grid-2">
+      <% workers.forEach(function (w) { const st = w.last ? w.last.status : null; %>
+        <div class="card">
+          <div class="card-body worker-tile">
+            <span class="stat-icon <%= w.stale ? 'red' : st === 'error' ? 'amber' : 'green' %>" style="float:none"><%- h.icon(w.stale ? 'circle-alert' : 'activity', 'icon-sm') %></span>
+            <div class="grow">
+              <div class="row-between">
+                <span class="semibold mono"><%= w.name %></span>
+                <%- w.stale ? h.badge('error', 'Not running') : st === 'error' ? h.badge('failed', 'Errors') : h.badge('ok', 'Healthy') %>
+              </div>
+              <div class="small muted">Expected <%= every(w.every) %></div>
+              <div class="small mt-1">Last run: <strong><%= w.last ? h.timeAgo(w.last.started_at) : 'never' %></strong><% if (w.last) { %> · <%= fmtMs(w.last.duration_ms) %> · <%= h.num(w.last.items) %> items<% } %></div>
+              <% if (w.last && w.last.error) { %><div class="small text-red mt-1 truncate" title="<%= w.last.error %>"><%= w.last.error %></div><% } %>
+            </div>
+          </div>
+        </div>
+      <% }) %>
+    </div>
+
+    <div class="grid grid-3">
+      <div class="stat"><div class="stat-label">Queued jobs</div><div class="stat-value"><%= h.num((jobCounts.queued || 0) + (jobCounts.running || 0)) %></div><div class="stat-sub"><%= h.num(jobCounts.running || 0) %> running</div></div>
+      <div class="stat"><div class="stat-label">Failed jobs</div><div class="stat-value <%= jobCounts.failed ? 'text-red' : '' %>"><%= h.num(jobCounts.failed || 0) %></div><div class="stat-sub"><%= h.num(jobCounts.done || 0) %> done (7 days)</div></div>
+      <div class="stat"><div class="stat-label">Database size</div><div class="stat-value"><%= fmtBytes(dbSize) %></div><div class="stat-sub"><%= env.db %> · Node <%= env.node %></div></div>
+    </div>
+
+    <% if (uncertain.length) { %>
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title"><%- h.icon('circle-help') %>Messages needing review <span class="badge badge-amber"><%= uncertain.length %></span></div>
+          <div class="card-subtitle">A worker stopped mid-send, so delivery is unknown. They are never resent automatically, to avoid duplicates. Check the mailbox's Sent folder, then resolve each one.</div>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="table table-compact">
+          <thead><tr><th>Recipient</th><th>Subject</th><th>Mailbox</th><th>Campaign</th><th>Attempted</th><th class="w-1"></th></tr></thead>
+          <tbody>
+            <% uncertain.forEach(function (m) { %>
+              <tr>
+                <td><%= m.to_email %></td>
+                <td class="truncate" style="max-width:260px"><%= m.subject %></td>
+                <td class="muted"><%= m.mailbox_email || '—' %></td>
+                <td><% if (m.campaign_id) { %><a href="/campaigns/<%= m.campaign_id %>"><%= m.campaign_name %></a><% } else { %>—<% } %></td>
+                <td class="muted nowrap"><%= h.timeAgo(m.claimed_at) %></td>
+                <td>
+                  <div class="row-actions">
+                    <form method="post" action="/settings/status/messages/<%= m.id %>/sent" class="inline-form">
+                      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                      <button class="btn btn-sm" type="submit" title="It was delivered"><%- h.icon('check') %>Mark sent</button>
+                    </form>
+                    <form method="post" action="/settings/status/messages/<%= m.id %>/retry" class="inline-form" data-confirm="Re-send this message? If it was actually delivered, the recipient will get it twice.">
+                      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                      <button class="btn btn-sm btn-ghost" type="submit"><%- h.icon('rotate-ccw') %>Retry</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <% } %>
+
+    <% if (failedJobs.length) { %>
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title"><%- h.icon('circle-alert') %>Failed jobs</div>
+        <form method="post" action="/settings/status/jobs/clear-failed" data-confirm="Delete all failed jobs?"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-sm btn-danger-soft" type="submit">Clear all</button></form>
+      </div>
+      <div class="table-wrap">
+        <table class="table table-compact">
+          <thead><tr><th>Job</th><th>Attempts</th><th>Error</th><th>Failed</th><th class="w-1"></th></tr></thead>
+          <tbody>
+            <% failedJobs.forEach(function (jb) { %>
+              <tr>
+                <td><code><%= jb.type %></code> <span class="subtle small">#<%= jb.id %></span></td>
+                <td class="num"><%= jb.attempts %>/<%= jb.max_attempts %></td>
+                <td class="small text-red truncate" style="max-width:360px" title="<%= jb.last_error %>"><%= jb.last_error %></td>
+                <td class="small nowrap"><%= h.timeAgo(jb.finished_at) %></td>
+                <td class="w-1 nowrap">
+                  <form class="inline-form" method="post" action="/settings/status/jobs/<%= jb.id %>/retry"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-xs" type="submit"><%- h.icon('rotate-ccw', 'icon-xs') %>Retry</button></form>
+                  <form class="inline-form" method="post" action="/settings/status/jobs/<%= jb.id %>/delete"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-xs btn-ghost" type="submit" aria-label="Delete job"><%- h.icon('trash-2', 'icon-xs') %></button></form>
+                </td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <% } %>
+
+    <div class="card">
+      <div class="card-header"><div><div class="card-title"><%- h.icon('clock') %>Cron jobs</div><div class="card-subtitle">Add these in DirectAdmin → Advanced Features → Cron Jobs (or <code>crontab -e</code>).</div></div></div>
+      <div class="card-body">
+        <div class="code-box"><pre id="cron-lines"><%= cron %></pre><button class="btn btn-ghost btn-icon btn-sm" type="button" data-copy-target="#cron-lines" aria-label="Copy cron lines"><%- h.icon('copy') %></button></div>
+        <p class="small muted mt-3">On CloudLinux, replace the Node path with the one shown in the “Setup Node.js App” panel (e.g. <code>/home/USER/nodevenv/mailer/22/bin/node</code>). If running Node from cron is not possible, use the HTTP fallback (secret masked; use <code>CRON_SECRET</code> from your environment):</p>
+        <div class="code-box"><pre><%= curl %></pre></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><div class="card-title"><%- h.icon('server') %>Recent worker runs</div></div>
+      <% if (recentRuns.length) { %>
+      <div class="table-wrap">
+        <table class="table table-compact">
+          <thead><tr><th>Worker</th><th>Started</th><th>Duration</th><th class="num">Items</th><th>Status</th><th>Steps</th></tr></thead>
+          <tbody>
+            <% recentRuns.forEach(function (r) { const meta = r.meta_json ? r.meta_json : ''; %>
+              <tr>
+                <td class="mono"><%= r.worker %></td>
+                <td class="small nowrap" title="<%= h.dateTime(r.started_at) %>"><%= h.timeAgo(r.started_at) %></td>
+                <td class="small"><%= fmtMs(r.duration_ms) %></td>
+                <td class="num"><%= h.num(r.items) %></td>
+                <td><%- h.badge(r.status) %></td>
+                <td class="small subtle mono truncate" style="max-width:300px" title="<%= r.error || meta %>"><%= r.error || meta %></td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+      <% } else { %>
+        <div class="card-body"><%- include('../partials/empty', { icon: 'server', title: 'No worker runs recorded yet', text: 'Install the cron jobs above, or run “npm run worker:all” during development.' }) %></div>
+      <% } %>
+    </div>
+
+    <div class="card">
+      <div class="card-body">
+        <dl class="kv">
+          <dt>Environment</dt><dd><%= env.env %></dd>
+          <dt>App URL</dt><dd class="mono"><%= env.appUrl %></dd>
+          <dt>Database</dt><dd><%= env.db %></dd>
+          <dt>Web process uptime</dt><dd><%= Math.round(env.uptime / 60) %> min</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,8 @@
+﻿E-mail;First Name;Company Name;Job Title;Country;Icebreaker;step1_subject;Step 2 Body;Pain Point
+jane@acme.test;Jane;Acme;CTO;Germany;"{Loved|Enjoyed} your post";Quick idea for {{company}};"Hi {{first_name}},
+line two of body";manual work
+not-an-email;Bob;Bad;;;;;;
+JANE@acme.test;Dup;Acme;;;;;;
+omar@beta.test;Omar;Beta;CEO;AE;;;;slow onboarding
+blocked@spam.test;Block;Spam;;;;;;
+;Nobody;None;;;;;;
