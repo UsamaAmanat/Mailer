@@ -8,12 +8,22 @@
 # 2. Requests APP_URL/healthz (which also checks the database). If it fails
 #    twice in a row, stops the LiteSpeed web process for this app so a fresh one
 #    starts on the next request, the same as "Stop" + "Start" in DirectAdmin.
+# 0. Logs the top thread users when the account is above 40 threads
+#    (WATCHDOG_THREAD_WARN), to trace hitting the CloudLinux process limit.
 # Prints nothing when everything is healthy.
 
 app="$(cd "$(dirname "$0")/.." && pwd)"
 user="$(id -un)"
 env_file="${MAILER_ENV_FILE:-$HOME/.mailer.env}"
 ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+
+# ---- 0. thread usage (CloudLinux NPROC counts threads). When the account is
+# busy, log which processes hold the threads so a spike can be traced later.
+threads=$(ps -u "$user" -L --no-headers 2>/dev/null | wc -l)
+if [ "${threads:-0}" -gt "${WATCHDOG_THREAD_WARN:-40}" ] 2>/dev/null; then
+  echo "$(ts) watchdog: account is using ${threads} threads; top processes (pid threads age_s command):"
+  ps -u "$user" -o pid=,nlwp=,etimes=,args= --sort=-nlwp 2>/dev/null | head -10 | sed 's/^/    /'
+fi
 
 # ---- 1. stuck workers
 ps -u "$user" -o pid=,etimes=,args= 2>/dev/null | while read -r pid secs args; do
