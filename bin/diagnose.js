@@ -11,6 +11,9 @@
  */
 const { db } = require('../src/db');
 
+// Piping into `head` closes stdout early; exit quietly instead of crashing with EPIPE.
+process.stdout.on('error', (err) => { if (err.code === 'EPIPE') process.exit(0); throw err; });
+
 const ago = (ms) => (ms ? `${Math.round((Date.now() - Number(ms)) / 60000)} min ago` : '-');
 const inn = (ms) => (ms ? `${Math.round((Number(ms) - Date.now()) / 60000)} min from now` : '-');
 
