@@ -147,7 +147,7 @@ GitHub → **Actions → Deploy → Run workflow**, or push to `main`. Wait for 
 Open https://app.techviq.com, fill in the setup wizard, then turn on two-factor login under **Account & security**.
 
 ### 10. Cron jobs
-DirectAdmin → **Advanced Features → Cron Jobs**: five jobs. Put the first five values in the time boxes (Minute, Hour, Day of Month, Month, Day of Week) and the rest in **Command**, on one line:
+DirectAdmin → **Advanced Features → Cron Jobs**: six jobs. Put the first five values in the time boxes (Minute, Hour, Day of Month, Month, Day of Week) and the rest in **Command**, on one line:
 
 | Minute | Hour | DoM | Month | DoW | Command |
 |---|---|---|---|---|---|
@@ -156,6 +156,7 @@ DirectAdmin → **Advanced Features → Cron Jobs**: five jobs. Put the first fi
 | `*/15` | `*` | `*` | `*` | `*` | `/opt/alt/alt-nodejs22/root/usr/bin/node /home/techviqc/apps/mailer/bin/worker.js maintain >> /home/techviqc/mailer-data/logs/cron.log 2>&1` |
 | `10` | `3` | `*` | `*` | `*` | `/opt/alt/alt-nodejs22/root/usr/bin/node /home/techviqc/apps/mailer/bin/worker.js health >> /home/techviqc/mailer-data/logs/cron.log 2>&1` |
 | `40` | `3` | `*` | `*` | `*` | `/bin/sh /home/techviqc/apps/mailer/bin/backup.sh >> /home/techviqc/mailer-data/logs/cron.log 2>&1` |
+| `*/5` | `*` | `*` | `*` | `*` | `/bin/sh /home/techviqc/apps/mailer/bin/watchdog.sh >> /home/techviqc/mailer-data/logs/cron.log 2>&1` |
 
 | Worker | Runs | Does |
 |---|---|---|
@@ -164,6 +165,7 @@ DirectAdmin → **Advanced Features → Cron Jobs**: five jobs. Put the first fi
 | `maintain` | every 15 min | out-of-office resumes, A/B winners, warm-up, report rollups |
 | `health` | 03:10 daily | DNS and blacklist checks, mailbox guards, data retention |
 | `backup.sh` | 03:40 daily | `mysqldump` to `~/mailer-data/backups`, keeps the newest 14 |
+| `watchdog.sh` | every 5 min | kills hung worker processes; if `/healthz` fails twice, restarts the web app (same as Stop + Start). Silent when healthy. |
 
 After 3 minutes, **Settings → System status** in the app should show `send` and `inbox` as **OK**.
 
@@ -198,6 +200,8 @@ Then watch GitHub → **Actions**. Green means it's live.
 | Start the app by hand to see errors | `cd ~/apps/mailer && PORT=3999 timeout 15 /opt/alt/alt-nodejs22/root/usr/bin/node server.js; echo "exit $?"` (`exit 124` after "listening" = healthy) |
 | Restart the web app | `pkill -u techviqc -f 'lsnode:/home/techviqc/apps/mailer'`, or **Setup Node.js App → Restart** |
 | Cron output | `tail -30 ~/mailer-data/logs/cron.log` |
+| Running Mailer processes (with age in seconds) | `ps -u techviqc -o pid,etimes,args \| grep -E 'worker.js\|lsnode' \| grep -v grep` |
+| Account resource limits hit? | DirectAdmin → **Resource Usage** (CloudLinux): look for faults in EP, NPROC or memory |
 | App logs | `tail -50 ~/mailer-data/logs/app.log` and `~/mailer-data/logs/worker.log` |
 | Run a worker now | `cd ~/apps/mailer && /opt/alt/alt-nodejs22/root/usr/bin/node bin/worker.js send` (or `inbox`, `maintain`, `health`) |
 | Back up now | `/bin/sh ~/apps/mailer/bin/backup.sh && ls -lh ~/mailer-data/backups/` |
@@ -216,6 +220,7 @@ Then watch GitHub → **Actions**. Green means it's live.
 | Campaign launched but emails sat **queued for hours** | Queued emails kept the send time calculated under an older schedule. | Fixed in the app: saving the schedule or settings, launching or resuming now re-times queued emails. |
 | **Health & Warm-up** said reverse DNS `server13` "does not resolve back" | The server's own resolver answers with a short internal name. | Fixed in the app: the check falls back to public DNS, which returns the correct full hostname. Nothing to change at the host. |
 | A lead added to (or restarted in) a **completed** campaign stayed **Pending** | The engine only processes active campaigns. | Fixed in the app: adding, restarting or resuming leads reopens a completed campaign automatically. |
+| After the tab sat idle, the site **kept loading forever**; at the same time System status showed `send`/`inbox` **Not running**. Stop + Start in Setup Node.js App fixed the site. | Nothing put a time limit on a stuck database call: a request or cron worker could wait forever, and stuck workers piled up one per minute. | Fixed in the app: database connect/acquire timeouts with keep-alive, a 60 s limit per web request (logged as `request timed out` in `app.log`), a hard stop for each worker run, `/healthz` now checks the database, and the `watchdog.sh` cron job (step 10) restarts the web app and kills hung workers automatically. |
 | GitHub warning "Node.js 20 is deprecated" | Older versions of the GitHub actions. | Workflow now uses `actions/checkout@v5` and `actions/setup-node@v5`. |
 
 ### Other things that can go wrong

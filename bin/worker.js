@@ -8,8 +8,26 @@
  *   node bin/worker.js health     (daily)
  *   node bin/worker.js loop       (development: runs all workers on their intervals in one process)
  */
-const { runWorker } = require('../src/workers');
+const { runWorker, WORKERS } = require('../src/workers');
 const { db } = require('../src/db');
+
+/**
+ * Hard stop for a single cron run. Steps already respect their time budget, but
+ * a hung network call (database, SMTP, IMAP, DNS) could otherwise keep the
+ * process alive forever; cron would then pile up one stuck process per tick until
+ * the hosting account hits its process limit and the web app stops answering too.
+ * The kill fires before the worker lock (budget + 60 s) expires, so two runs of
+ * the same worker never overlap.
+ */
+function armHardStop(name) {
+  const def = WORKERS[name];
+  if (!def) return;
+  const limitMs = def.budget() + 45000;
+  setTimeout(() => {
+    console.error(`${new Date().toISOString()} worker ${name}: exceeded ${Math.round(limitMs / 1000)} s, forcing exit`);
+    process.exit(1);
+  }, limitMs).unref();
+}
 
 const INTERVALS = { send: 60000, inbox: 120000, maintain: 900000, health: 86400000 };
 
@@ -40,6 +58,7 @@ async function loop() {
   try {
     if (name === 'loop') await loop();
     else if (name) {
+      armHardStop(name);
       const r = await runWorker(name);
       console.log(JSON.stringify(r));
       if (!r.ok && r.status !== 'skipped') process.exitCode = 1;

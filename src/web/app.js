@@ -64,6 +64,14 @@ async function trackingHosts() {
   return trackingHostCache.hosts;
 }
 
+const REQUEST_TIMEOUT_MS = 60000;
+
+function withTimeout(promise, ms) {
+  let timer;
+  const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`timed out after ${ms} ms`)), ms); });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
 /** Paths every hostname may serve: open pixel, click, unsubscribe, verification, health. */
 const PUBLIC_PATH_RE = /^\/(o|c|u)\/|^\/\.well-known\/|^\/healthz$/;
@@ -120,6 +128,21 @@ function createApp() {
   app.get('/vendor/chart.umd.min.js', (req, res) => res.sendFile(path.join(nm, 'chart.js/dist/chart.umd.min.js'), staticOpts));
   app.get('/favicon.ico', (req, res) => res.sendFile(path.join(config.dirs.public, 'img', 'favicon.svg'), { ...staticOpts, headers: { 'Content-Type': 'image/svg+xml' } }));
 
+  // ---- request time limit: never leave the browser loading forever. A request
+  // that has not answered in REQUEST_TIMEOUT_MS gets a 503 and is logged, so a
+  // stuck dependency shows up in logs/app.log instead of as a spinning tab.
+  app.use((req, res, next) => {
+    const timer = setTimeout(() => {
+      if (res.headersSent) return;
+      log.warn({ method: req.method, url: req.originalUrl }, 'request timed out');
+      res.status(503).type('text').send('The server took too long to respond. Please reload the page.');
+    }, REQUEST_TIMEOUT_MS);
+    const clear = () => clearTimeout(timer);
+    res.on('finish', clear);
+    res.on('close', clear);
+    next();
+  });
+
   // ---- host guard (FR-TD-2): the app UI is only served on the APP_URL host.
   // Any other hostname pointed at this app (tracking domains, whether or not
   // they are registered in Mailer yet) only serves tracking, unsubscribe,
@@ -137,7 +160,16 @@ function createApp() {
   });
 
   // ---- public routes (no session/csrf)
-  app.get('/healthz', (req, res) => res.json({ ok: true }));
+  // Health check used by deploys and bin/watchdog.sh: also proves the database answers.
+  app.get('/healthz', async (req, res) => {
+    try {
+      await withTimeout(db.raw('select 1'), 5000);
+      res.json({ ok: true, db: 'ok' });
+    } catch (err) {
+      log.error({ err }, 'health check: database not responding');
+      res.status(503).json({ ok: false, db: 'down' });
+    }
+  });
   app.use('/', loadPublicRouter());
   app.post('/internal/tick/:worker', express.json(), async (req, res) => {
     const key = req.get('x-cron-secret') || req.query.key;

@@ -112,8 +112,14 @@ function dbConfig() {
       dateStrings: true,
       supportBigNumbers: true,
       bigNumberStrings: false,
+      // Fail fast instead of hanging on a dead/stale MySQL socket (an idle
+      // shared-hosting process can come back to half-closed connections).
+      connectTimeout: 10000,
+      enableKeepAlive: true,
+      keepAliveInitialDelay: 10000,
     },
-    pool: { min: 0, max: int('DB_POOL_MAX', 5) },
+    pool: { min: 0, max: int('DB_POOL_MAX', 5), idleTimeoutMillis: 30000 },
+    acquireConnectionTimeout: 10000,
     migrations: { directory: path.join(ROOT, 'migrations') },
   };
 }

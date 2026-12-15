@@ -8,6 +8,14 @@ const { db } = require('./src/db');
 const { createApp } = require('./src/web/app');
 const log = require('./src/lib/logger')('server');
 
+// Log anything that escapes a handler. An uncaught exception leaves the process
+// in an unknown state, so exit and let LiteSpeed start a fresh one on the next request.
+process.on('unhandledRejection', (err) => log.error({ err }, 'unhandled promise rejection'));
+process.on('uncaughtException', (err) => {
+  log.error({ err }, 'uncaught exception; exiting so LiteSpeed restarts the app');
+  setTimeout(() => process.exit(1), 500).unref();
+});
+
 async function start() {
   try {
     const [, files] = await db.migrate.latest();

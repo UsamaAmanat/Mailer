@@ -504,6 +504,7 @@ router.get('/status', async (req, res) => {
     `*/15 * * * * ${node} ${root}/bin/worker.js maintain >> ${logs}/cron.log 2>&1`,
     `10 3 * * *   ${node} ${root}/bin/worker.js health   >> ${logs}/cron.log 2>&1`,
     `40 3 * * *   /bin/sh ${root}/bin/backup.sh >> ${logs}/cron.log 2>&1`,
+    `*/5 * * * *  /bin/sh ${root}/bin/watchdog.sh >> ${logs}/cron.log 2>&1`,
   ].join('\n');
   const masked = `${String(config.secrets.cron).slice(0, 4)}••••••••`;
   const curl = ['send', 'inbox', 'maintain', 'health']
