@@ -64,6 +64,25 @@ async function trackingHosts() {
   return trackingHostCache.hosts;
 }
 
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+/** Paths every hostname may serve: open pixel, click, unsubscribe, verification, health. */
+const PUBLIC_PATH_RE = /^\/(o|c|u)\/|^\/\.well-known\/|^\/healthz$/;
+
+/**
+ * Decide whether a request hostname gets the full app ('app') or only the
+ * public tracking routes ('tracking').
+ *  - production: only the APP_URL host is 'app'
+ *  - development: the APP_URL host, localhost and any host that is not a
+ *    registered tracking domain are 'app'
+ */
+function hostRole(host, { appHostname, isProd, trackingHosts = null }) {
+  const h = String(host || '').toLowerCase();
+  if (!h || h === appHostname) return 'app';
+  if (isProd) return 'tracking';
+  if (LOCAL_HOSTS.has(h)) return 'app';
+  return trackingHosts && trackingHosts.has(h) ? 'tracking' : 'app';
+}
+
 function createApp() {
   const app = express();
   app.set('views', config.dirs.views);
@@ -101,13 +120,17 @@ function createApp() {
   app.get('/vendor/chart.umd.min.js', (req, res) => res.sendFile(path.join(nm, 'chart.js/dist/chart.umd.min.js'), staticOpts));
   app.get('/favicon.ico', (req, res) => res.sendFile(path.join(config.dirs.public, 'img', 'favicon.svg'), { ...staticOpts, headers: { 'Content-Type': 'image/svg+xml' } }));
 
-  // ---- tracking-host guard (FR-TD-2): tracking hosts only serve public tracking routes
+  // ---- host guard (FR-TD-2): the app UI is only served on the APP_URL host.
+  // Any other hostname pointed at this app (tracking domains, whether or not
+  // they are registered in Mailer yet) only serves tracking, unsubscribe,
+  // verification and health routes; everything else goes to the homepage.
+  // In development, localhost addresses are treated as the app host.
+  const appHostname = config.appHost.split(':')[0];
   app.use(async (req, res, next) => {
     const host = (req.hostname || '').toLowerCase();
-    if (!host || host === config.appHost.split(':')[0]) return next();
-    const hosts = await trackingHosts();
-    if (!hosts.has(host)) return next();
-    if (/^\/(o|c|u)\/|^\/\.well-known\/|^\/healthz$/.test(req.path)) return next();
+    const registered = config.isProd ? null : await trackingHosts();
+    if (hostRole(host, { appHostname, isProd: config.isProd, trackingHosts: registered }) === 'app') return next();
+    if (PUBLIC_PATH_RE.test(req.path)) return next();
     const general = await getSetting('general');
     if (general.homepage_url) return res.redirect(302, general.homepage_url);
     return res.status(404).send('Not found');
@@ -211,4 +234,4 @@ function loadPublicRouter() {
   }
 }
 
-module.exports = { createApp };
+module.exports = { createApp, hostRole, PUBLIC_PATH_RE };

@@ -222,6 +222,8 @@ Then watch GitHub → **Actions**. Green means it's live.
 
 | Symptom | Check |
 |---|---|
+| `app.techviq.com` redirects to the homepage instead of showing the login | The app UI is only served on the host in `APP_URL`; every other hostname is tracking-only. Check `grep APP_URL ~/.mailer.env` says exactly `https://app.techviq.com`. |
+| A `track.` address shows the Mailer login | Old code. Since the host guard change, only `APP_URL` serves the app; deploy the latest version. |
 | Domain returns **403** | **Setup Node.js App**: the app must be **Started**, with root `apps/mailer` and startup file `server.js`. |
 | `stderr.log`: `Missing required secrets in production` | `~/.mailer.env` is missing one of the four secrets: `grep -cE '^(APP_ENC_KEY\|SESSION_SECRET\|TRACKING_SECRET\|CRON_SECRET)=.+' ~/.mailer.env` must print `4`. |
 | `stderr.log`: `Access denied for user` / `ER_BAD_DB_ERROR` | `DB_*` values must match MySQL Management exactly, including the `techviqc_` prefix. |
