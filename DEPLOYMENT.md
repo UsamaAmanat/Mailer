@@ -151,10 +151,10 @@ DirectAdmin → **Advanced Features → Cron Jobs**: six jobs. Put the first fiv
 
 | Minute | Hour | DoM | Month | DoW | Command |
 |---|---|---|---|---|---|
-| `*` | `*` | `*` | `*` | `*` | `/opt/alt/alt-nodejs22/root/usr/bin/node /home/techviqc/apps/mailer/bin/worker.js send >> /home/techviqc/mailer-data/logs/cron.log 2>&1` |
-| `*/2` | `*` | `*` | `*` | `*` | `/opt/alt/alt-nodejs22/root/usr/bin/node /home/techviqc/apps/mailer/bin/worker.js inbox >> /home/techviqc/mailer-data/logs/cron.log 2>&1` |
-| `*/15` | `*` | `*` | `*` | `*` | `/opt/alt/alt-nodejs22/root/usr/bin/node /home/techviqc/apps/mailer/bin/worker.js maintain >> /home/techviqc/mailer-data/logs/cron.log 2>&1` |
-| `10` | `3` | `*` | `*` | `*` | `/opt/alt/alt-nodejs22/root/usr/bin/node /home/techviqc/apps/mailer/bin/worker.js health >> /home/techviqc/mailer-data/logs/cron.log 2>&1` |
+| `*` | `*` | `*` | `*` | `*` | `/opt/alt/alt-nodejs22/root/usr/bin/node --v8-pool-size=2 /home/techviqc/apps/mailer/bin/worker.js send >> /home/techviqc/mailer-data/logs/cron.log 2>&1` |
+| `*/2` | `*` | `*` | `*` | `*` | `/opt/alt/alt-nodejs22/root/usr/bin/node --v8-pool-size=2 /home/techviqc/apps/mailer/bin/worker.js inbox >> /home/techviqc/mailer-data/logs/cron.log 2>&1` |
+| `*/15` | `*` | `*` | `*` | `*` | `/opt/alt/alt-nodejs22/root/usr/bin/node --v8-pool-size=2 /home/techviqc/apps/mailer/bin/worker.js maintain >> /home/techviqc/mailer-data/logs/cron.log 2>&1` |
+| `10` | `3` | `*` | `*` | `*` | `/opt/alt/alt-nodejs22/root/usr/bin/node --v8-pool-size=2 /home/techviqc/apps/mailer/bin/worker.js health >> /home/techviqc/mailer-data/logs/cron.log 2>&1` |
 | `40` | `3` | `*` | `*` | `*` | `/bin/sh /home/techviqc/apps/mailer/bin/backup.sh >> /home/techviqc/mailer-data/logs/cron.log 2>&1` |
 | `*/5` | `*` | `*` | `*` | `*` | `/bin/sh /home/techviqc/apps/mailer/bin/watchdog.sh >> /home/techviqc/mailer-data/logs/cron.log 2>&1` |
 
@@ -220,7 +220,7 @@ Then watch GitHub → **Actions**. Green means it's live.
 | Campaign launched but emails sat **queued for hours** | Queued emails kept the send time calculated under an older schedule. | Fixed in the app: saving the schedule or settings, launching or resuming now re-times queued emails. |
 | **Health & Warm-up** said reverse DNS `server13` "does not resolve back" | The server's own resolver answers with a short internal name. | Fixed in the app: the check falls back to public DNS, which returns the correct full hostname. Nothing to change at the host. |
 | A lead added to (or restarted in) a **completed** campaign stayed **Pending** | The engine only processes active campaigns. | Fixed in the app: adding, restarting or resuming leads reopens a completed campaign automatically. |
-| After the tab sat idle, the site **kept loading forever**; at the same time System status showed `send`/`inbox` **Not running**. Stop + Start in Setup Node.js App fixed the site. | Nothing put a time limit on a stuck database call: a request or cron worker could wait forever, and stuck workers piled up one per minute. | Fixed in the app: database connect/acquire timeouts with keep-alive, a 60 s limit per web request (logged as `request timed out` in `app.log`), a hard stop for each worker run, `/healthz` now checks the database, and the `watchdog.sh` cron job (step 10) restarts the web app and kills hung workers automatically. |
+| After the tab sat idle, the site **kept loading forever** and `send`/`inbox` showed **Not running**. Later the Terminal said `su: cannot create child process: Resource temporarily unavailable`; `cron.log` showed Node crashing with `Assertion failed … uv_thread_create`, and `stderr.log` showed `fork: Resource temporarily unavailable`. | The account hit its CloudLinux process limit (**NPROC counts threads**, and each Node process uses ~10). The web app stops after 5 idle minutes (`lsnode: no request in 300 seconds`) and then couldn't start again. | The host killed the account's processes. Fixed in the app: fewer threads per Node process (`UV_THREADPOOL_SIZE=2`, and `--v8-pool-size=2` in the cron lines), DB connect/acquire timeouts, a 60 s limit per web request, a hard stop for each worker run, `/healthz` checks the database, and `watchdog.sh` (step 10) kills hung workers and restarts the web app. Check limits in DirectAdmin → **Resource Usage**. |
 | GitHub warning "Node.js 20 is deprecated" | Older versions of the GitHub actions. | Workflow now uses `actions/checkout@v5` and `actions/setup-node@v5`. |
 
 ### Other things that can go wrong

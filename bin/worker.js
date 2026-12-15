@@ -1,5 +1,9 @@
 #!/usr/bin/env node
 'use strict';
+// CloudLinux counts threads toward the account's process limit (NPROC). libuv's
+// default pool is 4 threads; a short cron run needs far fewer. Must run before
+// anything touches the file system or DNS (the pool starts on first use).
+process.env.UV_THREADPOOL_SIZE = process.env.UV_THREADPOOL_SIZE || '2';
 /**
  * Cron entry point.
  *   node bin/worker.js send       (every minute)

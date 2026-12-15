@@ -1,4 +1,7 @@
 'use strict';
+// CloudLinux counts threads toward the account's process limit (NPROC); keep
+// libuv's pool small (default 4). Must be set before the pool starts on first use.
+process.env.UV_THREADPOOL_SIZE = process.env.UV_THREADPOOL_SIZE || '2';
 /**
  * Web entry point (DirectAdmin "Setup Node.js App" startup file / Passenger).
  * Runs pending migrations on boot, then starts the HTTP server.

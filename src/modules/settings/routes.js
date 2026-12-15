@@ -495,7 +495,8 @@ router.get('/status', async (req, res) => {
     .leftJoin('campaigns as c', 'c.id', 'om.campaign_id')
     .where('om.status', 'uncertain').orderBy('om.claimed_at', 'desc').limit(50)
     .select('om.id', 'om.to_email', 'om.subject', 'om.claimed_at', 'om.campaign_id', 'mb.email as mailbox_email', 'c.name as campaign_name');
-  const node = process.execPath;
+  // --v8-pool-size=2: fewer V8 background threads per run (CloudLinux NPROC counts threads).
+  const node = `${process.execPath} --v8-pool-size=2`;
   const root = config.root;
   const logs = config.dirs.logs;
   const cron = [
