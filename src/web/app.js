@@ -120,6 +120,18 @@ function createApp() {
     hsts: config.isProd ? { maxAge: 15552000, includeSubDomains: false } : false,
   }));
 
+  // ---- keep search engines out: Mailer is a private tool, and tracking hosts
+  // only serve pixels/redirects. The header covers every page on every host;
+  // robots.txt lets crawlers see that header on pages (so they drop them) but
+  // keeps them off tracking/unsubscribe links entirely.
+  app.use((req, res, next) => {
+    res.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    next();
+  });
+  app.get('/robots.txt', (req, res) => {
+    res.type('text/plain').send('User-agent: *\nDisallow: /o/\nDisallow: /c/\nDisallow: /u/\nDisallow: /internal/\n');
+  });
+
   // ---- static assets
   const staticOpts = { maxAge: config.isProd ? '7d' : 0, index: false };
   app.use('/public', express.static(config.dirs.public, staticOpts));

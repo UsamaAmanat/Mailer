@@ -23,6 +23,22 @@ test('development: localhost and unregistered hosts serve the app', () => {
   assert.equal(hostRole('track.example.test', dev), 'tracking');
 });
 
+test('every response tells search engines not to index; robots.txt is served', async () => {
+  const http = require('node:http');
+  const { createApp } = require('../src/web/app');
+  const server = http.createServer(createApp()).listen(0);
+  try {
+    const { port } = server.address();
+    for (const p of ['/login', '/robots.txt', '/healthz']) {
+      const res = await fetch(`http://localhost:${port}${p}`, { redirect: 'manual' });
+      assert.equal(res.headers.get('x-robots-tag'), 'noindex, nofollow, noarchive', p);
+      if (p === '/robots.txt') assert.match(await res.text(), /Disallow: \/c\//);
+    }
+  } finally {
+    server.close();
+  }
+});
+
 test('tracking hosts may only serve public paths', () => {
   for (const p of ['/o/abc.gif', '/c/abc', '/u/abc', '/.well-known/mailer-verify', '/healthz']) assert.ok(PUBLIC_PATH_RE.test(p), p);
   for (const p of ['/', '/login', '/campaigns', '/setup', '/internal/tick/send']) assert.ok(!PUBLIC_PATH_RE.test(p), p);
