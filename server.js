@@ -30,6 +30,15 @@ async function start() {
   const server = app.listen(config.port, () => {
     log.info(`Mailer listening on port ${config.port} (${config.env}) - ${config.appUrl}`);
   });
+  // LiteSpeed (lsnode) stops an idle app by closing its HTTP server
+  // ("lsnode: no request in 300 seconds, exit"). Open handles such as the DB
+  // pool would otherwise keep the process alive as a nameless leftover that
+  // LiteSpeed may still route requests to, so every request hangs. Exit for real.
+  server.on('close', () => {
+    log.info('HTTP server closed; exiting');
+    db.destroy().catch(() => {}).finally(() => process.exit(0));
+    setTimeout(() => process.exit(0), 5000).unref();
+  });
   const shutdown = () => {
     server.close(() => db.destroy().finally(() => process.exit(0)));
     setTimeout(() => process.exit(0), 5000).unref();

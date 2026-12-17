@@ -18,11 +18,12 @@ stop_matches() {
   ps -u "$account" -o pid=,args= | while read -r pid args; do
     case "$args" in
       *lsnode:"${app}"*|*"${app}/server.js"*)
-        if [ -n "$signal" ]; then
-          kill "$signal" "$pid" 2>/dev/null || true
-        else
-          kill "$pid" 2>/dev/null || true
-        fi
+        kill ${signal} "$pid" 2>/dev/null || true
+        ;;
+      *lsnode.js*)
+        # nameless leftover lsnode processes of this app (matched by working dir)
+        cwd=$(readlink "/proc/${pid}/cwd" 2>/dev/null || true)
+        if [ "${cwd%/}" = "${app}" ]; then kill ${signal} "$pid" 2>/dev/null || true; fi
         ;;
     esac
   done
