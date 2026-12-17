@@ -12,37 +12,66 @@
   </div>
 <% } %>
 
-<div class="grid grid-5 mb-4">
-  <div class="stat">
+<% const act = '/campaigns/' + campaign.id + '/activity?type='; %>
+<div class="grid grid-4 mb-4">
+  <a class="stat" href="/campaigns/<%= campaign.id %>/leads">
     <span class="stat-icon"><%- h.icon('users', 'icon-sm') %></span>
     <div class="stat-label">Enrolled</div>
     <div class="stat-value"><%= h.num(ov.enrolled) %></div>
     <div class="stat-sub"><%= h.num(ov.active) %> in progress</div>
-  </div>
+  </a>
   <div class="stat">
     <span class="stat-icon purple"><%- h.icon('send', 'icon-sm') %></span>
     <div class="stat-label">Emails sent</div>
     <div class="stat-value"><%= h.num(ov.sent) %></div>
     <div class="stat-sub"><%= h.num(ov.contacted) %> leads contacted</div>
   </div>
-  <div class="stat">
+  <a class="stat" href="<%= act %>opened">
+    <span class="stat-icon"><%- h.icon('mail-open', 'icon-sm') %></span>
+    <div class="stat-label">Open rate</div>
+    <% if (!tracking.opens && !ov.opened) { %>
+      <div class="stat-value subtle">—</div>
+      <div class="stat-sub">Not tracked<%= tracking.htmlSteps ? ' (tracking off)' : ' (plain-text steps)' %></div>
+    <% } else { %>
+      <div class="stat-value"><%= h.pct(ov.opened, ov.contacted) %></div>
+      <div class="stat-sub"><%= h.plural(ov.opened, 'lead') %> opened · view</div>
+    <% } %>
+  </a>
+  <a class="stat" href="<%= act %>clicked">
+    <span class="stat-icon purple"><%- h.icon('mouse-pointer-click', 'icon-sm') %></span>
+    <div class="stat-label">Click rate</div>
+    <% if (!tracking.clicks && !ov.clicked) { %>
+      <div class="stat-value subtle">—</div>
+      <div class="stat-sub">Not tracked<%= tracking.htmlSteps ? ' (tracking off)' : ' (plain-text steps)' %></div>
+    <% } else { %>
+      <div class="stat-value"><%= h.pct(ov.clicked, ov.contacted) %></div>
+      <div class="stat-sub"><%= h.plural(ov.clicked, 'lead') %> clicked · view</div>
+    <% } %>
+  </a>
+  <a class="stat" href="<%= act %>replied">
     <span class="stat-icon teal"><%- h.icon('reply', 'icon-sm') %></span>
     <div class="stat-label">Reply rate</div>
     <div class="stat-value"><%= h.pct(ov.replied, ov.contacted) %></div>
-    <div class="stat-sub"><%= h.num(ov.replied) %> replies</div>
-  </div>
+    <div class="stat-sub"><%= h.plural(ov.replied, 'reply', 'replies') %> · view</div>
+  </a>
   <div class="stat">
     <span class="stat-icon green"><%- h.icon('thumbs-up', 'icon-sm') %></span>
     <div class="stat-label">Positive</div>
     <div class="stat-value"><%= h.num(ov.interested) %></div>
     <div class="stat-sub"><%= h.num(ov.meetings) %> meetings · <%= h.pct(ov.interested, ov.contacted) %></div>
   </div>
-  <div class="stat">
+  <a class="stat" href="<%= act %>bounced">
     <span class="stat-icon <%= ov.sent && ov.bounced / ov.sent > 0.05 ? 'red' : 'amber' %>"><%- h.icon('mail-x', 'icon-sm') %></span>
     <div class="stat-label">Bounce rate</div>
     <div class="stat-value"><%= h.pct(ov.bounced, ov.sent) %></div>
-    <div class="stat-sub"><%= h.num(ov.bounced) %> bounced · <%= h.num(ov.unsub) %> unsubscribed</div>
-  </div>
+    <div class="stat-sub"><%= h.num(ov.bounced) %> of <%= h.plural(ov.sent, 'email') %> · view</div>
+  </a>
+  <a class="stat" href="<%= act %>unsubscribed">
+    <span class="stat-icon red"><%- h.icon('user-x', 'icon-sm') %></span>
+    <div class="stat-label">Unsubscribe rate</div>
+    <div class="stat-value"><%= h.pct(ov.unsub, ov.contacted) %></div>
+    <div class="stat-sub"><%= h.plural(ov.unsub, 'lead') %> · view</div>
+  </a>
 </div>
 
 <div class="grid grid-sidebar">

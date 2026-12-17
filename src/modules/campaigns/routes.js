@@ -5,6 +5,7 @@
  *   GET  /                       list (status tabs, search, stats)
  *   GET  /new  POST /            create draft
  *   GET  /:id                    overview          GET /:id/sequence  builder
+ *   GET  /:id/activity           who opened / clicked / replied / bounced / unsubscribed (?type=)
  *   GET  /:id/leads              enrollments       POST /:id/leads/add, /:id/leads/action
  *   GET|POST /:id/schedule | /:id/mailboxes | /:id/settings
  *   GET|POST /:id/launch         checklist + launch
@@ -116,10 +117,11 @@ router.post('/', async (req, res) => {
 router.get('/:id', async (req, res) => {
   const campaign = await loadCampaign(req);
   const hd = await headerData(req, campaign);
-  const [ov, series, forecast] = await Promise.all([
+  const [ov, series, forecast, tracking] = await Promise.all([
     stats.overview(campaign.id),
     stats.dailySeries(campaign.id, 14, hd.settings.timezone),
     stats.forecast(campaign.id),
+    stats.trackingState(campaign.id, hd.settings),
   ]);
   const chart = {
     type: 'line',
@@ -132,7 +134,21 @@ router.get('/:id', async (req, res) => {
       ],
     },
   };
-  res.page('campaigns/overview', { ...hd, title: campaign.name, tabKey: 'overview', ov, chart, forecast, statusColors: STATUS_COLORS, charts: true });
+  res.page('campaigns/overview', { ...hd, title: campaign.name, tabKey: 'overview', ov, chart, forecast, tracking, statusColors: STATUS_COLORS, charts: true });
+});
+
+// ------------------------------------------------------------------ activity: who opened, clicked, replied, bounced, unsubscribed
+router.get('/:id/activity', async (req, res) => {
+  const campaign = await loadCampaign(req);
+  const hd = await headerData(req, campaign);
+  const type = stats.ACTIVITY_TYPES.includes(req.query.type) ? req.query.type : 'opened';
+  const q = String(req.query.q || '').trim();
+  const [ov, list, tracking] = await Promise.all([
+    stats.overview(campaign.id),
+    stats.activity(campaign.id, type, { q, page: req.query.page, perPage: 50 }),
+    stats.trackingState(campaign.id, hd.settings),
+  ]);
+  res.page('campaigns/activity', { ...hd, title: `${campaign.name} · Activity`, tabKey: 'activity', ov, type, q, list, tracking });
 });
 
 // ------------------------------------------------------------------ sequence builder

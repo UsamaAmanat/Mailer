@@ -122,7 +122,8 @@ async function navCounts(req, res, next) {
   if (!req.user) return next();
   try {
     const ids = await mailboxIdsForUser(req.user);
-    const tq = db('threads').where({ status: 'unread' });
+    // bounce notifications are only shown under the Bounce category, not counted as unread mail
+    const tq = db('threads').where({ status: 'unread' }).where((w) => w.whereNull('category').orWhereNot('category', 'bounce'));
     if (ids !== null) tq.whereIn('mailbox_id', ids.length ? ids : [-1]);
     const [t, n] = await Promise.all([
       tq.count({ n: '*' }).first(),

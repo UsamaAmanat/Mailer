@@ -1,0 +1,123 @@
+<%- include('_header') %>
+<%
+  const base = '/campaigns/' + campaign.id + '/activity';
+  const types = [
+    ['opened', 'Opened', ov.opened, ov.contacted],
+    ['clicked', 'Clicked', ov.clicked, ov.contacted],
+    ['replied', 'Replied', ov.replied, ov.contacted],
+    ['bounced', 'Bounced', ov.bounced, ov.sent],
+    ['unsubscribed', 'Unsubscribed', ov.unsub, ov.contacted],
+  ];
+  const leadName = (r) => [r.first_name, r.last_name].filter(Boolean).join(' ') || r.email;
+  const sourceLabel = { link: 'Unsubscribe link', one_click: 'Email app unsubscribe button', reply: 'Asked in a reply', manual: 'Marked by a user' };
+  const reasonLabel = { not_relevant: 'Not relevant to me', too_many: 'Too many emails', never_signed_up: "I don't know you", other: 'Other' };
+  const notTracked = (what) => what + ' are not being tracked: ' + (tracking.htmlSteps
+    ? 'tracking is off for this campaign’s HTML steps (Settings tab, or each step’s options).'
+    : 'all steps are plain text. Tracking only works for steps written in HTML with tracking turned on.');
+  const steps = (r) => r.steps && r.steps.length ? r.steps.map(function (s) { return 'Step ' + s; }).join(', ') : '—';
+  const empty = {
+    opened: tracking.opens ? 'No one has opened an email yet. Opens from security scanners and bots are not counted.' : notTracked('Opens'),
+    clicked: tracking.clicks ? 'No one has clicked a link yet.' : notTracked('Clicks'),
+    replied: 'No replies yet.',
+    bounced: 'No bounces. Every email sent so far was accepted.',
+    unsubscribed: 'No one has unsubscribed.',
+  }[type];
+%>
+
+<div class="segmented-scroll mb-4">
+  <div class="segmented">
+    <% types.forEach(function (t) { const off = (t[0] === 'opened' && !tracking.opens || t[0] === 'clicked' && !tracking.clicks) && !t[2]; %>
+      <a class="<%= type === t[0] ? 'active' : '' %>" href="<%= base + h.qs({ type: t[0], q: q }) %>"><%= t[1] %> <span class="subtle"><%= off ? 'not tracked' : h.num(t[2]) + ' · ' + h.pct(t[2], t[3]) %></span></a>
+    <% }) %>
+  </div>
+</div>
+
+<div class="card">
+  <div class="toolbar">
+    <form class="search" method="get" action="<%= base %>" role="search">
+      <%- h.icon('search') %>
+      <input type="hidden" name="type" value="<%= type %>">
+      <input class="input" type="search" name="q" value="<%= q %>" placeholder="Search email, name, company…" aria-label="Search">
+    </form>
+    <span class="subtle small ml-auto">
+      <% if (type === 'bounced') { %>Bounce rate = bounced emails ÷ emails sent (<%= h.num(ov.sent) %>)
+      <% } else { %>Rate = leads ÷ leads contacted (<%= h.num(ov.contacted) %>)<% } %>
+    </span>
+  </div>
+
+  <% if (!list.rows.length) { %>
+    <%- include('../partials/empty', { icon: 'activity', title: q ? 'No matches' : 'Nothing here yet', text: q ? 'Try another search.' : empty, action: null }) %>
+  <% } else { %>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Lead</th>
+          <% if (type === 'opened') { %>
+            <th class="hide-sm">Steps opened</th><th class="num">Opens</th><th>First opened</th><th class="hide-sm">Last opened</th>
+          <% } else if (type === 'clicked') { %>
+            <th class="hide-sm">Links</th><th class="num">Clicks</th><th>First clicked</th><th class="hide-sm">Last clicked</th>
+          <% } else if (type === 'replied') { %>
+            <th>Category</th><th>Replied</th><th class="w-1"><span class="sr-only">Conversation</span></th>
+          <% } else if (type === 'bounced') { %>
+            <th>Type</th><th class="hide-sm">Step</th><th>Reason</th><th>When</th>
+          <% } else { %>
+            <th>How</th><th class="hide-sm">Reason given</th><th>When</th>
+          <% } %>
+        </tr>
+      </thead>
+      <tbody>
+        <% list.rows.forEach(function (r) { %>
+        <tr>
+          <td style="max-width:280px">
+            <a class="table-link truncate" style="display:block" href="/leads/<%= r.lead_id %>"><%= leadName(r) %></a>
+            <span class="cell-sub truncate"><%= r.email %><%= r.company ? ' · ' + r.company : '' %></span>
+          </td>
+          <% if (type === 'opened' || type === 'clicked') { %>
+            <td class="hide-sm" style="max-width:320px">
+              <% if (type === 'opened') { %><%= steps(r) %>
+              <% } else { %>
+                <% (r.urls || []).slice(0, 3).forEach(function (u) { %><span class="cell-sub truncate" title="<%= u %>"><%= u.replace(/^https?:\/\//, '') %></span><% }) %>
+                <% if ((r.urls || []).length > 3) { %><span class="cell-sub">+<%= r.urls.length - 3 %> more</span><% } %>
+                <span class="cell-sub"><%= steps(r) %></span>
+              <% } %>
+            </td>
+            <td class="num semibold"><%= h.num(r.count) %></td>
+            <td class="nowrap"><%= h.dateTime(r.first_at, settings.timezone) %><span class="cell-sub"><%= h.timeAgo(r.first_at) %></span></td>
+            <td class="hide-sm nowrap subtle"><%= h.dateTime(r.last_at, settings.timezone) %></td>
+          <% } else if (type === 'replied') { %>
+            <td><% if (r.reply_category) { %><%- h.categoryBadge(r.reply_category) %><% } else { %>—<% } %></td>
+            <td class="nowrap"><%= h.dateTime(r.at, settings.timezone) %><span class="cell-sub"><%= h.timeAgo(r.at) %></span></td>
+            <td><% if (r.thread_id) { %><a class="btn btn-sm" href="/inbox?thread=<%= r.thread_id %>"><%- h.icon('inbox', 'icon-sm') %>Open</a><% } %></td>
+          <% } else if (type === 'bounced') { %>
+            <td><span class="badge badge-<%= r.bounce_type === 'hard' ? 'red' : 'amber' %>"><%= r.bounce_type === 'hard' ? 'Hard' : 'Soft' %></span></td>
+            <td class="hide-sm nowrap"><%= r.step ? 'Step ' + r.step : '—' %></td>
+            <td style="max-width:360px">
+              <% if (r.diagnostic || r.dsn_status) { %><span class="truncate" style="display:block" title="<%= r.diagnostic || '' %>"><%= r.diagnostic || ('Status ' + r.dsn_status) %></span><% } else { %>—<% } %>
+              <% if (r.to_email && r.to_email !== r.email) { %><span class="cell-sub">sent to <%= r.to_email %></span><% } %>
+            </td>
+            <td class="nowrap"><%= h.dateTime(r.at, settings.timezone) %><span class="cell-sub"><%= h.timeAgo(r.at) %></span></td>
+          <% } else { %>
+            <td>
+              <%= sourceLabel[r.source] || (r.source ? h.label(r.source) : 'Unsubscribed') %>
+              <% if (r.other_campaign) { %><span class="cell-sub">from another campaign's email</span><% } %>
+            </td>
+            <td class="hide-sm"><%= r.reason ? (reasonLabel[r.reason] || h.label(r.reason)) : '—' %></td>
+            <td class="nowrap"><%= h.dateTime(r.at, settings.timezone) %><span class="cell-sub">after <%= h.plural(r.steps_sent, 'email') %></span></td>
+          <% } %>
+        </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+  <%- include('../partials/pagination', { p: list, query: { type: type, q: q }, base: base }) %>
+  <% } %>
+</div>
+
+<% if (type === 'opened') { %>
+  <p class="help mt-3">Times are in <%= settings.timezone %>. Only real opens are counted. Security scanners and image proxies that load the pixel automatically are filtered out, but Apple Mail Privacy Protection can still record an open the person never made. Replies are the most reliable signal.</p>
+<% } else if (type === 'bounced') { %>
+  <p class="help mt-3">Hard bounces (address does not exist) are added to suppressions and never emailed again. A soft bounce (mailbox full, temporary error) stops the lead after <%= settings.soft_bounce_limit || 3 %> in a row. Keep the bounce rate under 3%.</p>
+<% } else if (type === 'unsubscribed') { %>
+  <p class="help mt-3">Unsubscribed leads are added to suppressions and stopped in every campaign, so they are never emailed again.</p>
+<% } %>

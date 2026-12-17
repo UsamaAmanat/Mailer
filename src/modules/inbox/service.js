@@ -88,16 +88,24 @@ async function listThreads(user, f = {}) {
   return { rows, total, page, pages, perPage: per };
 }
 
+/**
+ * Bounce notifications have their own "Bounce" category and are hidden from the
+ * normal views (see threadQuery), so they must not be counted there either.
+ */
+function notBounce(q, col = 'category') {
+  return q.where((w) => w.whereNull(col).orWhereNot(col, 'bounce'));
+}
+
 /** Sidebar counts: unread per category and per mailbox, review count. */
 async function sidebarCounts(user) {
   const ids = await mailboxIdsForUser(user);
   const scope = (q) => (ids === null ? q : q.whereIn('mailbox_id', ids.length ? ids : [-1]));
   const [byCat, byMb, review, unread, all] = await Promise.all([
     scope(db('threads').where({ status: 'unread' })).select('category').count({ n: '*' }).groupBy('category'),
-    scope(db('threads').where({ status: 'unread' })).select('mailbox_id').count({ n: '*' }).groupBy('mailbox_id'),
-    scope(db('threads').where({ needs_review: 1 }).whereNot({ status: 'archived' })).count({ n: '*' }).first(),
-    scope(db('threads').where({ status: 'unread' })).count({ n: '*' }).first(),
-    scope(db('threads').whereNot({ status: 'archived' })).count({ n: '*' }).first(),
+    notBounce(scope(db('threads').where({ status: 'unread' }))).select('mailbox_id').count({ n: '*' }).groupBy('mailbox_id'),
+    notBounce(scope(db('threads').where({ needs_review: 1 }).whereNot({ status: 'archived' }))).count({ n: '*' }).first(),
+    notBounce(scope(db('threads').where({ status: 'unread' }))).count({ n: '*' }).first(),
+    notBounce(scope(db('threads').whereNot({ status: 'archived' }))).count({ n: '*' }).first(),
   ]);
   return {
     category: Object.fromEntries(byCat.map((r) => [r.category || 'uncategorized', Number(r.n)])),
